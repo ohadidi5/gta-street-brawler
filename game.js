@@ -134,7 +134,8 @@ class GTAStreetBrawlerGame {
             skinColor: 0x8d5524,
             topColor: 0x14171f,
             pantsColor: 0x1e293b,
-            accentColor: 0xd97706
+            accentColor: 0xd97706,
+            initialWeapon: 'rifle'
         }, this.textures.clothNormal);
     }
 
@@ -538,21 +539,12 @@ class GTAStreetBrawlerGame {
 
     triggerPlayerLightCombo() {
         if (!this.player || this.player.state === 'dead') return;
-        this.snapPlayerAimToTarget(3.6);
+        this.snapPlayerAimToTarget(18.0); // Snap aim at range for shooting
 
-        if (this.player.weapon) {
-            if (this.player.startAttack('weapon_swing')) {
-                this.sound.playWhoosh(0.85);
-            }
-            return;
-        }
-
-        const seq = ['jab', 'cross', 'uppercut'];
-        const atkType = seq[this.player.comboStep % seq.length];
-        if (this.player.startAttack(atkType)) {
-            this.player.comboStep = (this.player.comboStep + 1) % seq.length;
-            this.player.comboResetTimer = 1.15;
-            this.sound.playWhoosh(atkType === 'uppercut' ? 0.85 : 1.05);
+        if (this.player.startAttack('shoot')) {
+            this.sound.playGunshot();
+            this.camShake = Math.min(0.45, this.camShake + 0.18);
+            this.spawnMuzzleFlash();
         }
     }
 
@@ -854,10 +846,14 @@ class GTAStreetBrawlerGame {
                 }
 
                 // Direct unblocked flesh/bone hit!
-                const soundKind = attacker.weapon
-                    ? (attacker.weapon.type === 'knife' ? 'knife' : 'pipe')
-                    : (atk.isHeavy ? 'heavy' : 'punch');
-                this.sound.playHit(soundKind);
+                if (atk.isGun) {
+                    this.sound.playHit('heavy');
+                } else {
+                    const soundKind = attacker.weapon
+                        ? (attacker.weapon.type === 'knife' ? 'knife' : 'pipe')
+                        : (atk.isHeavy ? 'heavy' : 'punch');
+                    this.sound.playHit(soundKind);
+                }
 
                 // Degrade weapon durability
                 if (attacker.weapon) {
@@ -1017,6 +1013,30 @@ class GTAStreetBrawlerGame {
         }
     }
 
+    spawnMuzzleFlash() {
+        if (!this.player) return;
+        const origin = this.player.getAttackWorldOrigin();
+        const flashLight = new THREE.PointLight(0xffaa22, 28, 9, 2);
+        flashLight.position.copy(origin);
+        this.scene.add(flashLight);
+
+        // Flash spark mesh
+        const flashGeo = new THREE.SphereGeometry(0.18, 8, 8);
+        const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff0aa });
+        const flashMesh = new THREE.Mesh(flashGeo, flashMat);
+        flashMesh.position.copy(origin);
+        this.scene.add(flashMesh);
+
+        setTimeout(() => {
+            this.scene.remove(flashLight);
+            this.scene.remove(flashMesh);
+        }, 55);
+
+        // Spawn bullet tracer smoke
+        const fwd = new THREE.Vector3(Math.sin(this.player.rotationY), 0, Math.cos(this.player.rotationY));
+        this.spawnSparks(origin.clone().addScaledVector(fwd, 0.5), 8, 0xffe066);
+    }
+
     spawnBloodSpray(origin, dir, count = 20) {
         const geo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
         for (let i = 0; i < count; i++) {
@@ -1149,15 +1169,16 @@ class GTAStreetBrawlerGame {
         const durFill = document.getElementById('weapon-durability-fill');
 
         if (!this.player || !this.player.weapon) {
-            iconEl.textContent = '👊';
-            nameEl.textContent = 'אגרופים חשופים (BARE FISTS)';
+            iconEl.textContent = '🔫';
+            nameEl.textContent = 'רובה סער (ASSAULT RIFLE)';
             durWrap.classList.add('hidden');
             return;
         }
 
         const w = this.player.weapon;
-        const icons = { bat: '🏏', pipe: '🔧', knife: '🔪' };
+        const icons = { rifle: '🔫', bat: '🏏', pipe: '🔧', knife: '🔪' };
         const names = {
+            rifle: 'רובה סער (ASSAULT RIFLE)',
             bat: 'אלת בייסבול מעץ (WOODEN BAT)',
             pipe: 'צינור פלדה כבד (STEEL PIPE)',
             knife: 'סכין קרב (COMBAT KNIFE)'
