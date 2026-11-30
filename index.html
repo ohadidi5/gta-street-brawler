@@ -6,6 +6,20 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
+    <script>
+        // Automatic Cache Killer for Mobile Browsers
+        // Forces Safari/Chrome on mobile to fetch fresh files every visit
+        if ('caches' in window) {
+            caches.keys().then(function(names) {
+                for (let name of names) caches.delete(name);
+            });
+        }
+        if (navigator.serviceWorker) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                for (let r of registrations) r.unregister();
+            });
+        }
+    </script>
     <title>LOS SANTOS UNDERGROUND - GTA Realistic 3D Street Brawler</title>
     <link rel="stylesheet" href="style.css?v=6">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -181,6 +195,12 @@
         </div>
     </div>
 
-    <script type="module" src="game.js?v=6"></script>
+    <script>
+        // Dynamically inject JS with unique timestamp to guarantee zero cache on mobile
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.src = 'game.js?t=' + Date.now();
+        document.body.appendChild(script);
+    </script>
 </body>
 </html>
