@@ -350,29 +350,55 @@ class GTAStreetBrawlerGame {
 
         // Start & Restart UI buttons
         const startBtn = document.getElementById('btn-start-game');
-        startBtn.addEventListener('click', () => {
-            this.sound.init();
-            const quality = document.getElementById('graphics-quality').value;
-            this.bloodMode = document.getElementById('blood-setting').value;
+        const handleStart = (e) => {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            try { this.sound.init(); } catch (_) {}
+
+            const qualityEl = document.getElementById('graphics-quality');
+            const quality = qualityEl ? qualityEl.value : 'high';
+            const bloodEl = document.getElementById('blood-setting');
+            this.bloodMode = bloodEl ? bloodEl.value : 'brutal';
             this.bloomPass.enabled = quality === 'ultra';
             if (this.world.rainSystem) {
                 this.world.rainSystem.visible = quality === 'ultra';
             }
 
-            document.getElementById('start-overlay').classList.add('hidden');
+            const overlay = document.getElementById('start-overlay');
+            if (overlay) {
+                overlay.classList.add('hidden');
+                overlay.style.display = 'none'; // Guarantee removal on mobile
+            }
             this.isRunning = true;
-            if (this.renderer.domElement.requestPointerLock) {
+
+            // Only attempt pointer lock on desktop, safely ignored on mobile
+            if (this.renderer && this.renderer.domElement && this.renderer.domElement.requestPointerLock) {
                 try {
                     const p = this.renderer.domElement.requestPointerLock();
                     if (p && typeof p.catch === 'function') p.catch(() => {});
                 } catch (_) {}
             }
-        });
+        };
+
+        if (startBtn) {
+            startBtn.addEventListener('click', handleStart);
+            startBtn.addEventListener('touchstart', handleStart, { passive: false });
+        }
 
         const restartBtn = document.getElementById('btn-restart');
-        restartBtn.addEventListener('click', () => {
+        const handleRestart = (e) => {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
             this.restartGame();
-        });
+        };
+        if (restartBtn) {
+            restartBtn.addEventListener('click', handleRestart);
+            restartBtn.addEventListener('touchstart', handleRestart, { passive: false });
+        }
 
         // Mobile Touch Joystick and Action Buttons
         this.touchMoveVector = new THREE.Vector2();
@@ -1406,6 +1432,10 @@ class GTAStreetBrawlerGame {
     }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', () => {
+        window.gtaGame = new GTAStreetBrawlerGame();
+    });
+} else {
     window.gtaGame = new GTAStreetBrawlerGame();
-});
+}
