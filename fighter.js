@@ -350,6 +350,29 @@ export class Fighter {
             valve.position.set(0, -0.05, 0.64);
             valve.rotation.x = Math.PI / 2;
             group.add(pipe, valve);
+        } else if (type === 'rifle') {
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3, metalness: 0.85 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.6 });
+
+            // Rifle receiver & barrel
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.55), metalMat);
+            body.position.set(0, -0.02, 0.25);
+            body.castShadow = true;
+
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.38, 8), metalMat);
+            barrel.rotation.x = Math.PI / 2;
+            barrel.position.set(0, 0.01, 0.65);
+            barrel.castShadow = true;
+
+            // Magazine & grip
+            const mag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.08), darkMat);
+            mag.rotation.x = -0.25;
+            mag.position.set(0, -0.12, 0.28);
+
+            const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.11, 0.22), darkMat);
+            stock.position.set(0, -0.01, -0.08);
+
+            group.add(body, barrel, mag, stock);
         } else if (type === 'knife') {
             const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.12, metalness: 0.96 });
             const handleMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
@@ -418,6 +441,20 @@ export class Fighter {
         }
 
         const attacks = {
+            shoot: {
+                name: 'RIFLE SHOT',
+                duration: 0.22,
+                hitTime: 0.04,
+                damage: 48,
+                range: 35.0, // Long-range firearm
+                knockback: 6.2,
+                knockdown: true,
+                guardBreak: true,
+                limb: 'fistR',
+                staminaCost: 5,
+                lunge: 0.0,
+                isGun: true
+            },
             jab: {
                 name: 'JAB',
                 duration: 0.29,
@@ -720,7 +757,16 @@ export class Fighter {
             const snap = Math.sin(Math.pow(p, 0.65) * Math.PI);
             const atkType = this.currentAttack.type;
 
-            if (atkType === 'jab') {
+            if (atkType === 'shoot') {
+                // Two-handed forward rifle aiming recoil pose
+                b['mixamorigRightArm'].rotation.x = -1.55 - 0.25 * snap;
+                b['mixamorigRightArm'].rotation.y = -0.35;
+                b['mixamorigRightForeArm'].rotation.x = -0.45;
+                b['mixamorigLeftArm'].rotation.x = -1.45;
+                b['mixamorigLeftArm'].rotation.y = 0.55;
+                b['mixamorigLeftForeArm'].rotation.x = -0.85;
+                if (b['mixamorigSpine1']) b['mixamorigSpine1'].rotation.x += 0.08 * snap;
+            } else if (atkType === 'jab') {
                 b['mixamorigLeftArm'].rotation.x -= 1.85 * snap;
                 b['mixamorigLeftForeArm'].rotation.x += 1.15 * snap;
                 if (b['mixamorigSpine1']) b['mixamorigSpine1'].rotation.y -= 0.55 * snap;
