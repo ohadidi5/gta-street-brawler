@@ -558,13 +558,19 @@ class GTAStreetBrawlerGame {
         const aimBtn = document.getElementById('btn-touch-aim');
 
         if (this.isAimingScope) {
-            if (scopeEl) scopeEl.classList.remove('hidden');
+            if (scopeEl) {
+                scopeEl.classList.remove('hidden');
+                scopeEl.style.display = 'flex';
+            }
             if (aimBtn) aimBtn.classList.add('active');
             this.camera.fov = 28; // Zoomed in sniper scope FOV
             this.camera.updateProjectionMatrix();
             this.spawnFloatingMarker(this.player.position, 'SLOW-MO AIM ACTIVE', 'counter');
         } else {
-            if (scopeEl) scopeEl.classList.add('hidden');
+            if (scopeEl) {
+                scopeEl.classList.add('hidden');
+                scopeEl.style.display = 'none';
+            }
             if (aimBtn) aimBtn.classList.remove('active');
             const mode = this.camModes[this.camModeIndex];
             this.camera.fov = mode.fov;
