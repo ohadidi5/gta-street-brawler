@@ -106,9 +106,9 @@ class GTAStreetBrawlerGame {
         this.isPointerLocked = false;
         this.bloodMode = 'brutal';
 
-        // Radar Canvas
+        // Radar Canvas (optional)
         this.radarCanvas = document.getElementById('radar-canvas');
-        this.radarCtx = this.radarCanvas.getContext('2d');
+        this.radarCtx = this.radarCanvas ? this.radarCanvas.getContext('2d') : null;
 
         this.setupPlayer();
         this.bindEvents();
@@ -1101,6 +1101,7 @@ class GTAStreetBrawlerGame {
     }
 
     drawGTARadar() {
+        if (!this.radarCtx || !this.radarCanvas) return;
         const ctx = this.radarCtx;
         const w = this.radarCanvas.width;
         const h = this.radarCanvas.height;
