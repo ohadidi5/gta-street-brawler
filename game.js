@@ -65,11 +65,13 @@ class GTAStreetBrawlerGame {
         this.clock = new THREE.Clock();
         this.elapsedTime = 0;
 
-        // Time Dilation & Hit-Stop
+        // Time Dilation & Aiming Scope State
         this.timeScale = 1.0;
         this.hitStopTimer = 0;
         this.rageActive = false;
         this.rageCharge = 35; // 0 to 100
+        this.isAimingScope = false; // Sniper / Slow-mo aim mode
+        this.aimRaycaster = new THREE.Raycaster();
 
         // Wave & Score Stats
         this.wave = 1;
@@ -338,7 +340,7 @@ class GTAStreetBrawlerGame {
             if (e.button === 0) {
                 this.triggerPlayerLightCombo();
             } else if (e.button === 2) {
-                this.triggerPlayerHeavyAttack();
+                this.toggleScopeAim(); // Right click toggles scope slow-mo
             }
         });
 
@@ -461,9 +463,7 @@ class GTAStreetBrawlerGame {
 
         // Mobile Action buttons
         const btnStrike = document.getElementById('btn-touch-strike');
-        const btnKick = document.getElementById('btn-touch-kick');
-        const btnBlock = document.getElementById('btn-touch-block');
-        const btnRage = document.getElementById('btn-touch-rage');
+        const btnAim = document.getElementById('btn-touch-aim');
 
         const handleStrike = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
@@ -472,30 +472,19 @@ class GTAStreetBrawlerGame {
             this.triggerPlayerLightCombo();
         };
 
-        const handleKick = (e) => {
+        const handleAim = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
             this.sound.init();
-            if (!this.isRunning) this.isRunning = true;
-            this.triggerPlayerHeavyAttack();
-        };
-
-        const handleRage = (e) => {
-            if (e) { e.preventDefault(); e.stopPropagation(); }
-            this.sound.init();
-            this.toggleTrevorRage();
+            this.toggleScopeAim();
         };
 
         if (btnStrike) {
             btnStrike.addEventListener('touchstart', handleStrike, { passive: false });
             btnStrike.addEventListener('click', handleStrike);
         }
-        if (btnKick) {
-            btnKick.addEventListener('touchstart', handleKick, { passive: false });
-            btnKick.addEventListener('click', handleKick);
-        }
-        if (btnRage) {
-            btnRage.addEventListener('touchstart', handleRage, { passive: false });
-            btnRage.addEventListener('click', handleRage);
+        if (btnAim) {
+            btnAim.addEventListener('touchstart', handleAim, { passive: false });
+            btnAim.addEventListener('click', handleAim);
         }
         if (btnBlock) {
             const startBlock = (e) => {
@@ -563,14 +552,77 @@ class GTAStreetBrawlerGame {
         }
     }
 
+    toggleScopeAim() {
+        this.isAimingScope = !this.isAimingScope;
+        const scopeEl = document.getElementById('scope-overlay');
+        const aimBtn = document.getElementById('btn-touch-aim');
+
+        if (this.isAimingScope) {
+            if (scopeEl) scopeEl.classList.remove('hidden');
+            if (aimBtn) aimBtn.classList.add('active');
+            this.camera.fov = 28; // Zoomed in sniper scope FOV
+            this.camera.updateProjectionMatrix();
+            this.spawnFloatingMarker(this.player.position, 'SLOW-MO AIM ACTIVE', 'counter');
+        } else {
+            if (scopeEl) scopeEl.classList.add('hidden');
+            if (aimBtn) aimBtn.classList.remove('active');
+            const mode = this.camModes[this.camModeIndex];
+            this.camera.fov = mode.fov;
+            this.camera.updateProjectionMatrix();
+        }
+    }
+
+    getCrosshairTarget() {
+        // Cast ray from center of camera viewport (0, 0 in NDC)
+        this.aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+        const ray = this.aimRaycaster.ray;
+
+        let bestTarget = null;
+        let closestDist = Infinity;
+
+        for (const enemy of this.enemies) {
+            if (!enemy || enemy.state === 'dead') continue;
+            // Target center mass around chest height
+            const targetPos = enemy.position.clone().add(new THREE.Vector3(0, 1.25, 0));
+            const distToRay = ray.distanceToPoint(targetPos);
+            const distFromCam = ray.origin.distanceTo(targetPos);
+
+            // Crosshair tolerance: within 0.95m sphere around enemy center
+            if (distToRay < 1.05 && distFromCam < 50) {
+                if (distFromCam < closestDist) {
+                    closestDist = distFromCam;
+                    bestTarget = enemy;
+                }
+            }
+        }
+        return bestTarget;
+    }
+
     triggerPlayerLightCombo() {
         if (!this.player || this.player.state === 'dead') return;
-        this.snapPlayerAimToTarget(18.0); // Snap aim at range for shooting
+
+        // Player must aim Crosshair directly at enemy to hit!
+        const crosshairTarget = this.getCrosshairTarget();
+
+        if (crosshairTarget) {
+            this.lockedTarget = crosshairTarget;
+            // Align player facing to shot
+            const dx = crosshairTarget.position.x - this.player.position.x;
+            const dz = crosshairTarget.position.z - this.player.position.z;
+            this.player.targetRotationY = Math.atan2(dx, dz);
+            this.player.rotationY = this.player.targetRotationY;
+            this.player.root.rotation.y = this.player.rotationY;
+        }
 
         if (this.player.startAttack('shoot')) {
             this.sound.playGunshot();
-            this.camShake = Math.min(0.45, this.camShake + 0.18);
+            this.camShake = Math.min(0.45, this.camShake + (this.isAimingScope ? 0.35 : 0.18));
             this.spawnMuzzleFlash();
+
+            // If Crosshair is NOT on target, player fires a miss into the street!
+            if (!crosshairTarget) {
+                this.spawnFloatingMarker(this.player.position, 'MISSED! (COULD NOT HIT)', '');
+            }
         }
     }
 
@@ -823,6 +875,13 @@ class GTAStreetBrawlerGame {
             for (const target of potentialTargets) {
                 if (!target || target.state === 'dead') continue;
 
+                // For rifle gunfire from player, check if shot matches the Crosshair target
+                if (attacker.isPlayer && atk.isGun) {
+                    if (target !== this.lockedTarget) {
+                        continue; // Did not aim crosshair at this target
+                    }
+                }
+
                 const toTarget = new THREE.Vector3().subVectors(target.position, attacker.position);
                 toTarget.y = 0;
                 const dist = toTarget.length();
@@ -830,7 +889,7 @@ class GTAStreetBrawlerGame {
 
                 const dir = dist > 0.001 ? toTarget.clone().divideScalar(dist) : attFwd.clone();
                 const dot = attFwd.dot(dir);
-                if (dot < 0.25) continue; // Target must be inside forward strike cone
+                if (dot < 0.20) continue; // Target must be inside forward strike cone
 
                 // Calculate damage & knockback
                 let dmg = atk.damage * attacker.damageMult;
@@ -1242,6 +1301,17 @@ class GTAStreetBrawlerGame {
             comboBanner.classList.add('hidden');
         }
 
+        // Update Crosshair on-target color
+        const crosshairEl = document.getElementById('crosshair');
+        if (crosshairEl) {
+            const currentAimed = this.getCrosshairTarget();
+            if (currentAimed) {
+                crosshairEl.classList.add('on-target');
+            } else {
+                crosshairEl.classList.remove('on-target');
+            }
+        }
+
         // 3D Target Lock-on Reticle
         const reticle = document.getElementById('lock-reticle');
         if (this.lockedTarget && this.lockedTarget.state !== 'dead' && !this.isGameOver) {
@@ -1362,8 +1432,10 @@ class GTAStreetBrawlerGame {
             return;
         }
 
-        // Rage Mode Slow-Motion Drain
-        if (this.rageActive && !this.isGameOver) {
+        // Time Dilation: Scope Aiming Slow-Motion or Rage Mode
+        if (this.isAimingScope && !this.isGameOver) {
+            this.timeScale = 0.28; // Visceral sniper slow-mo
+        } else if (this.rageActive && !this.isGameOver) {
             this.timeScale = 0.52;
             this.rageCharge = Math.max(0, this.rageCharge - rawDt * 18);
             if (this.rageCharge <= 0) {
