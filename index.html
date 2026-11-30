@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LOS SANTOS UNDERGROUND - GTA Realistic 3D Street Brawler</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;700;900&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <!-- 3D Viewport -->
+    <div id="game-container"></div>
+
+    <!-- Screen Blood & Vignette Overlay -->
+    <div id="damage-overlay"></div>
+    <div id="adrenaline-overlay"></div>
+    <div id="cinematic-bars">
+        <div class="bar top-bar"></div>
+        <div class="bar bottom-bar"></div>
+    </div>
+
+    <!-- Lock-on Reticle in 3D space projected to 2D -->
+    <div id="lock-reticle" class="hidden">
+        <div class="reticle-ring"></div>
+        <div class="reticle-cross r-top"></div>
+        <div class="reticle-cross r-bottom"></div>
+        <div class="reticle-cross r-left"></div>
+        <div class="reticle-cross r-right"></div>
+        <div id="target-name">GANG ENFORCER</div>
+        <div id="target-hp-wrap"><div id="target-hp-fill"></div></div>
+    </div>
+
+    <!-- Floating Damage / Hit Markers Container -->
+    <div id="floating-markers"></div>
+
+    <!-- GTA V Authentic HUD -->
+    <div id="gta-hud">
+        <!-- Top Right: Wanted Stars, Cash, Wave & Kills -->
+        <div id="hud-top-right">
+            <div id="wanted-stars">
+                <span class="star" data-star="1">★</span>
+                <span class="star" data-star="2">★</span>
+                <span class="star" data-star="3">★</span>
+                <span class="star" data-star="4">★</span>
+                <span class="star" data-star="5">★</span>
+            </div>
+            <div id="cash-display">$<span id="cash-value">0</span></div>
+            <div id="wave-badge">
+                <span class="badge-label">WAVE</span>
+                <span id="wave-number">1</span>
+                <span class="badge-sep">|</span>
+                <span class="badge-label">KILLS</span>
+                <span id="kills-number">0</span>
+            </div>
+            <div id="weapon-hud">
+                <div id="weapon-icon">👊</div>
+                <div id="weapon-info">
+                    <div id="weapon-name">אגרופים חשופים (BARE FISTS)</div>
+                    <div id="weapon-durability-wrap" class="hidden">
+                        <div id="weapon-durability-fill"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Center: Combo & Alert Banner -->
+        <div id="hud-top-center">
+            <div id="combo-banner" class="hidden">
+                <div id="combo-count">x5</div>
+                <div id="combo-label">BRUTAL COMBO</div>
+            </div>
+            <div id="wave-announcement" class="hidden">
+                <div id="wave-ann-title">WAVE 1</div>
+                <div id="wave-ann-sub">LOS SANTOS STREET BRAWL</div>
+            </div>
+        </div>
+
+        <!-- Bottom Left: GTA V Radar Minimap + Health / Stamina / Adrenaline Bars -->
+        <div id="hud-bottom-left">
+            <div id="radar-frame">
+                <canvas id="radar-canvas" width="210" height="150"></canvas>
+                <div id="radar-north">N</div>
+                <div id="radar-location">DAVIS AVE, LOS SANTOS</div>
+            </div>
+            <div id="gta-status-bars">
+                <div class="stat-bar hp-bar" title="בריאות (Health)">
+                    <div id="hp-fill"></div>
+                </div>
+                <div class="stat-bar stamina-bar" title="סיבולת (Stamina)">
+                    <div id="stamina-fill"></div>
+                </div>
+                <div class="stat-bar special-bar" title="זעם / אדרנלין (Rage Slow-Mo)">
+                    <div id="special-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Right: Live Controls Legend & Camera/Quality Toggles -->
+        <div id="hud-bottom-right">
+            <div class="controls-card">
+                <div class="ctrl-title">פקדי לחימה (GTA MELEE CONTROLS)</div>
+                <div class="ctrl-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>תנועה חופשית | <kbd>SHIFT</kbd> ריצה</span></div>
+                <div class="ctrl-row"><kbd>קליק שמאלי</kbd> <span>רצף אגרופים / מכת נשק (Combo)</span></div>
+                <div class="ctrl-row"><kbd>קליק ימני</kbd> / <kbd>E</kbd> <span>בעיטה כבדה / שבירת הגנה (Heavy)</span></div>
+                <div class="ctrl-row"><kbd>SPACE</kbd> <span>בלוק + התחמקות וקונטר (Block / Counter)</span></div>
+                <div class="ctrl-row"><kbd>F</kbd> <span>אחיזה והטלה לקרקע / Finisher</span></div>
+                <div class="ctrl-row"><kbd>G</kbd> <span>הרמת נשק מהרחוב (אלה / צינור / סכין)</span></div>
+                <div class="ctrl-row"><kbd>Q</kbd> <span>מצב זעם הילוך איטי (GTA Trevor Rage)</span></div>
+                <div class="ctrl-row"><kbd>V</kbd> <span>החלפת זווית מצלמה (GTA Close / Far / Action)</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start / Pause Menu Overlay -->
+    <div id="start-overlay" class="modal-overlay">
+        <div class="modal-box">
+            <div class="gta-logo-tag">GRAND THEFT BRAWLER V</div>
+            <h1 class="main-title">LOS SANTOS <span>UNDERGROUND</span></h1>
+            <p class="subtitle">קרב רחוב הישרדותי תלת-ממדי ריאליסטי • פיזיקת Ragdoll • מנוע PBR & הילוך איטי קולנועי</p>
+
+            <div class="features-grid">
+                <div class="feat-item">
+                    <span class="feat-icon">🥊</span>
+                    <div>
+                        <strong>מערכת קרב גוף-שלישי מלאה</strong>
+                        <p>ג'אב, קרוס, אפרקאט, בעיטות סיבוביות, קונטרים בהילוך איטי והטלות על אספלט רטוב או מכוניות.</p>
+                    </div>
+                </div>
+                <div class="feat-item">
+                    <span class="feat-icon">🔪</span>
+                    <div>
+                        <strong>נשקי רחוב ואינטראקציה עם הסביבה</strong>
+                        <p>אלות בייסבול, צינורות ברזל, סכינים וחביות בוערות שמתפזרים בזירה עם גלי האויבים.</p>
+                    </div>
+                </div>
+                <div class="feat-item">
+                    <span class="feat-icon">🚓</span>
+                    <div>
+                        <strong>רמת מבוקשות וגלי בוטים חכמים</strong>
+                        <p>בריוני רחוב, מתאגרפים מהירים, ענקים משוריינים ויחידות SWAT שמאגפים ותוקפים עד שאתה נופל.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-bar">
+                <label class="setting-pill">
+                    <span>איכות גרפיקה (PBR + Bloom):</span>
+                    <select id="graphics-quality">
+                        <option value="ultra" selected>ULTRA (GTA Next-Gen Reflections & Rain)</option>
+                        <option value="high">HIGH (Balanced 60FPS)</option>
+                    </select>
+                </label>
+                <label class="setting-pill">
+                    <span>כמות דם ואפקטים:</span>
+                    <select id="blood-setting">
+                        <option value="brutal" selected>BRUTAL (כתמי דם קבועים על הכביש)</option>
+                        <option value="normal">NORMAL</option>
+                    </select>
+                </label>
+            </div>
+
+            <button id="btn-start-game" class="gta-btn">הכנס לזירה (CLICK TO LOCK MOUSE & FIGHT)</button>
+            <div class="hint-text">לחיצה תנעל את העכבר לסיבוב מצלמה חלק ב-360° • לחץ <kbd>ESC</kbd> לשחרור עכבר</div>
+        </div>
+    </div>
+
+    <!-- GTA V "WASTED" Death Screen Overlay -->
+    <div id="wasted-overlay" class="hidden">
+        <div class="wasted-banner">
+            <div id="wasted-text">WASTED</div>
+            <div id="wasted-sub">נפלת בקרב ברחובות לוס סאנטוס</div>
+        </div>
+        <div id="wasted-stats-card">
+            <div class="w-stat"><span>גל שהגעת אליו (WAVE)</span><strong id="final-wave">1</strong></div>
+            <div class="w-stat"><span>אויבים שחוסלו (KILLS)</span><strong id="final-kills">0</strong></div>
+            <div class="w-stat"><span>שיא קומבו (MAX COMBO)</span><strong id="final-combo">0</strong></div>
+            <div class="w-stat"><span>כסף שנאסף (CASH)</span><strong id="final-cash">$0</strong></div>
+            <button id="btn-restart" class="gta-btn restart-btn">קום להילחם שוב (RESPAWN)</button>
+        </div>
+    </div>
+
+    <script type="module" src="game.js"></script>
+</body>
+</html>
