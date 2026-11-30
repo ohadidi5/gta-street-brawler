@@ -2,9 +2,12 @@
 <html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>LOS SANTOS UNDERGROUND - GTA Realistic 3D Street Brawler</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;700;900&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
@@ -40,8 +43,20 @@
         <div id="target-hp-wrap"><div id="target-hp-fill"></div></div>
     </div>
 
-    <!-- Floating Damage / Hit Markers Container -->
-    <div id="floating-markers"></div>
+    <!-- Mobile Touch Controls -->
+    <div id="mobile-controls">
+        <div id="joystick-zone">
+            <div id="joystick-base">
+                <div id="joystick-stick"></div>
+            </div>
+        </div>
+        <div id="action-buttons">
+            <button id="btn-touch-strike" class="touch-btn strike-btn">👊</button>
+            <button id="btn-touch-kick" class="touch-btn kick-btn">🦵</button>
+            <button id="btn-touch-block" class="touch-btn block-btn">🛡️</button>
+            <button id="btn-touch-rage" class="touch-btn rage-btn">🔥</button>
+        </div>
+    </div>
 
     <!-- GTA V Authentic HUD -->
     <div id="gta-hud">
@@ -169,6 +184,6 @@
         </div>
     </div>
 
-    <script type="module" src="game.js"></script>
+    <script type="module" src="game.js?v=2"></script>
 </body>
 </html>
