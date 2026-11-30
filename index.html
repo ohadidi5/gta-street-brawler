@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>LOS SANTOS UNDERGROUND - GTA Realistic 3D Street Brawler</title>
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;700;900&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
@@ -51,10 +51,7 @@
             </div>
         </div>
         <div id="action-buttons">
-            <button id="btn-touch-strike" class="touch-btn strike-btn">👊</button>
-            <button id="btn-touch-kick" class="touch-btn kick-btn">🦵</button>
-            <button id="btn-touch-block" class="touch-btn block-btn">🛡️</button>
-            <button id="btn-touch-rage" class="touch-btn rage-btn">🔥</button>
+            <button id="btn-touch-strike" class="touch-btn strike-btn" title="בוקס">👊</button>
         </div>
     </div>
 
@@ -169,21 +166,21 @@
         </div>
     </div>
 
-    <!-- GTA V "WASTED" Death Screen Overlay -->
+    <!-- GAME OVER Death Screen Overlay -->
     <div id="wasted-overlay" class="hidden">
         <div class="wasted-banner">
-            <div id="wasted-text">WASTED</div>
-            <div id="wasted-sub">נפלת בקרב ברחובות לוס סאנטוס</div>
+            <div id="wasted-text">GAME OVER</div>
+            <div id="wasted-sub">הפסדת בקרב הרחוב</div>
         </div>
         <div id="wasted-stats-card">
             <div class="w-stat"><span>גל שהגעת אליו (WAVE)</span><strong id="final-wave">1</strong></div>
             <div class="w-stat"><span>אויבים שחוסלו (KILLS)</span><strong id="final-kills">0</strong></div>
             <div class="w-stat"><span>שיא קומבו (MAX COMBO)</span><strong id="final-combo">0</strong></div>
             <div class="w-stat"><span>כסף שנאסף (CASH)</span><strong id="final-cash">$0</strong></div>
-            <button id="btn-restart" class="gta-btn restart-btn">קום להילחם שוב (RESPAWN)</button>
+            <button id="btn-restart" class="gta-btn restart-btn">שחק שוב</button>
         </div>
     </div>
 
-    <script type="module" src="game.js?v=3"></script>
+    <script type="module" src="game.js?v=4"></script>
 </body>
 </html>
