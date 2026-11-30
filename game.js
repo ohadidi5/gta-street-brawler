@@ -372,6 +372,85 @@ class GTAStreetBrawlerGame {
         restartBtn.addEventListener('click', () => {
             this.restartGame();
         });
+
+        // Mobile Touch Joystick and Action Buttons
+        this.touchMoveVector = new THREE.Vector2();
+        this.initMobileControls();
+    }
+
+    initMobileControls() {
+        const joyZone = document.getElementById('joystick-zone');
+        const stick = document.getElementById('joystick-stick');
+        if (!joyZone || !stick) return;
+
+        let touchId = null;
+        let startX = 0, startY = 0;
+        const maxDist = 45;
+
+        joyZone.addEventListener('touchstart', (e) => {
+            if (touchId !== null) return;
+            const t = e.changedTouches[0];
+            touchId = t.identifier;
+            const rect = joyZone.getBoundingClientRect();
+            startX = rect.left + rect.width / 2;
+            startY = rect.top + rect.height / 2;
+        }, { passive: false });
+
+        const moveHandler = (e) => {
+            if (touchId === null) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === touchId) {
+                    let dx = t.clientX - startX;
+                    let dy = t.clientY - startY;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist > maxDist) {
+                        dx = (dx / dist) * maxDist;
+                        dy = (dy / dist) * maxDist;
+                    }
+                    stick.style.transform = `translate(${dx}px, ${dy}px)`;
+                    this.touchMoveVector.set(dx / maxDist, dy / maxDist);
+                    e.preventDefault();
+                    break;
+                }
+            }
+        };
+
+        const endHandler = (e) => {
+            if (touchId === null) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === touchId) {
+                    touchId = null;
+                    stick.style.transform = `translate(0px, 0px)`;
+                    this.touchMoveVector.set(0, 0);
+                    break;
+                }
+            }
+        };
+
+        window.addEventListener('touchmove', moveHandler, { passive: false });
+        window.addEventListener('touchend', endHandler);
+        window.addEventListener('touchcancel', endHandler);
+
+        // Mobile Action buttons
+        const btnStrike = document.getElementById('btn-touch-strike');
+        const btnKick = document.getElementById('btn-touch-kick');
+        const btnBlock = document.getElementById('btn-touch-block');
+        const btnRage = document.getElementById('btn-touch-rage');
+
+        if (btnStrike) btnStrike.addEventListener('touchstart', (e) => { e.preventDefault(); this.triggerPlayerLightCombo(); });
+        if (btnKick) btnKick.addEventListener('touchstart', (e) => { e.preventDefault(); this.triggerPlayerHeavyAttack(); });
+        if (btnRage) btnRage.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggleTrevorRage(); });
+        if (btnBlock) {
+            btnBlock.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (this.player) { this.player.state = 'block'; this.player.stateTimer = 0; }
+            });
+            btnBlock.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                if (this.player && this.player.state === 'block') { this.player.state = 'idle'; }
+            });
+        }
     }
 
     cycleCameraMode() {
@@ -506,6 +585,12 @@ class GTAStreetBrawlerGame {
         if (this.keys['KeyS'] || this.keys['ArrowDown']) move.sub(forward);
         if (this.keys['KeyD'] || this.keys['ArrowRight']) move.add(right);
         if (this.keys['KeyA'] || this.keys['ArrowLeft']) move.sub(right);
+
+        // Add mobile joystick input
+        if (this.touchMoveVector && this.touchMoveVector.lengthSq() > 0.01) {
+            move.addScaledVector(right, this.touchMoveVector.x);
+            move.addScaledVector(forward, -this.touchMoveVector.y);
+        }
 
         if (move.lengthSq() > 0.001) move.normalize();
         return move;
