@@ -1,0 +1,1270 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+import { ProceduralTextures } from './textures.js';
+import { Fighter } from './fighter.js';
+import { LosSantosWorld } from './world.js';
+import { SoundEngine } from './audio.js';
+
+class GTAStreetBrawlerGame {
+    constructor() {
+        this.container = document.getElementById('game-container');
+        this.sound = new SoundEngine();
+
+        // Core Three.js Scene, Camera & Renderer
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x050811);
+        this.scene.fog = new THREE.FogExp2(0x070b14, 0.017);
+
+        this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 160);
+
+        this.renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            powerPreference: 'high-performance'
+        });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.18;
+        this.container.appendChild(this.renderer.domElement);
+
+        // Post-Processing Composer (UnrealBloom for neon signs, police sirens, streetlights & sparks)
+        this.composer = new EffectComposer(this.renderer);
+        this.renderPass = new RenderPass(this.scene, this.camera);
+        this.composer.addPass(this.renderPass);
+
+        this.bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            0.48, // strength
+            0.35, // radius
+            0.78  // threshold
+        );
+        this.composer.addPass(this.bloomPass);
+
+        // Generate High-Resolution PBR Textures & HDR-style Night Environment Map
+        this.envMap = ProceduralTextures.createEnvMap(this.renderer);
+        this.scene.environment = this.envMap;
+
+        this.textures = {
+            asphalt: ProceduralTextures.createWetAsphaltPBR(),
+            brick: ProceduralTextures.createBrickWallPBR(),
+            bloodDecal: ProceduralTextures.createBloodDecalTexture(),
+            clothNormal: ProceduralTextures.createClothNormalMap()
+        };
+
+        // Build Los Santos Night Street Arena
+        this.world = new LosSantosWorld(this.scene, this.textures);
+
+        // Game State
+        this.isRunning = false;
+        this.isGameOver = false;
+        this.clock = new THREE.Clock();
+        this.elapsedTime = 0;
+
+        // Time Dilation & Hit-Stop
+        this.timeScale = 1.0;
+        this.hitStopTimer = 0;
+        this.rageActive = false;
+        this.rageCharge = 35; // 0 to 100
+
+        // Wave & Score Stats
+        this.wave = 1;
+        this.kills = 0;
+        this.cash = 0;
+        this.combo = 0;
+        this.maxCombo = 0;
+        this.comboTimer = 0;
+        this.wantedLevel = 1;
+        this.waveTransitionTimer = 0;
+
+        // Entities
+        this.player = null;
+        this.enemies = [];
+        this.corpses = [];
+        this.particles = [];
+        this.lockedTarget = null;
+
+        // Third-Person GTA Camera Rig
+        this.camYaw = 0;
+        this.camPitch = 0.24;
+        this.camModeIndex = 0; // 0: GTA Action Close, 1: GTA Mid Combat, 2: Wide Street View
+        this.camModes = [
+            { dist: 3.85, height: 1.55, shoulder: 0.55, fov: 56 },
+            { dist: 5.15, height: 1.95, shoulder: 0.35, fov: 60 },
+            { dist: 7.0, height: 2.85, shoulder: 0.0, fov: 64 }
+        ];
+        this.camShake = 0;
+        this.currentCamPos = new THREE.Vector3(0, 3, -5);
+        this.currentCamLook = new THREE.Vector3(0, 1.3, 0);
+
+        // Input State
+        this.keys = {};
+        this.isPointerLocked = false;
+        this.bloodMode = 'brutal';
+
+        // Radar Canvas
+        this.radarCanvas = document.getElementById('radar-canvas');
+        this.radarCtx = this.radarCanvas.getContext('2d');
+
+        this.setupPlayer();
+        this.bindEvents();
+        this.spawnWave(1);
+
+        // Start main render loop immediately so 3D city background is live behind menu
+        this.animate();
+    }
+
+    setupPlayer() {
+        if (this.player) {
+            this.player.destroy();
+        }
+        this.player = new Fighter(this.scene, {
+            isPlayer: true,
+            name: 'FRANKLIN / STREET KING',
+            x: 0,
+            z: 5,
+            rotY: Math.PI,
+            maxHp: 150,
+            maxStamina: 100,
+            speed: 6.0,
+            skinColor: 0x8d5524,
+            topColor: 0x14171f,
+            pantsColor: 0x1e293b,
+            accentColor: 0xd97706
+        }, this.textures.clothNormal);
+    }
+
+    spawnWave(waveNum) {
+        this.wave = waveNum;
+        this.wantedLevel = Math.min(5, Math.ceil(waveNum / 1.5));
+        this.updateWantedStars();
+
+        // Announce wave on HUD
+        const ann = document.getElementById('wave-announcement');
+        const title = document.getElementById('wave-ann-title');
+        const sub = document.getElementById('wave-ann-sub');
+        const subtitles = [
+            'CHAMBERLAIN HILLS STREET BRAWLERS',
+            'DAVIS ALLEY KNIFE & BAT GANG',
+            'VAGOS ENFORCERS & HEAVY BRUISERS',
+            'LSPD TACTICAL RIOT SQUAD',
+            'MAXIMUM WANTED: NO SURVIVORS'
+        ];
+        title.textContent = `WAVE ${waveNum}`;
+        sub.textContent = subtitles[Math.min(subtitles.length - 1, waveNum - 1)];
+        ann.classList.remove('hidden');
+        setTimeout(() => ann.classList.add('hidden'), 2800);
+
+        // Calculate enemy composition for this wave
+        const totalBots = Math.min(10, 2 + waveNum);
+        const spawnPoints = [
+            [-13, -13], [13, -13], [0, -15],
+            [-14, 2], [14, 2], [-10, 13], [10, 13]
+        ];
+
+        for (let i = 0; i < totalBots; i++) {
+            const sp = spawnPoints[i % spawnPoints.length];
+            const jitterX = sp[0] + (Math.random() - 0.5) * 3;
+            const jitterZ = sp[1] + (Math.random() - 0.5) * 3;
+
+            const botConfig = this.createBotArchetype(waveNum, i, jitterX, jitterZ);
+            const enemy = new Fighter(this.scene, botConfig, this.textures.clothNormal);
+            this.enemies.push(enemy);
+        }
+
+        // Spawn fresh street weapon or health pickup every wave
+        if (waveNum > 1) {
+            const weaponTypes = ['bat', 'pipe', 'knife'];
+            const wType = weaponTypes[waveNum % weaponTypes.length];
+            this.world.spawnWeaponPickup(
+                wType,
+                new THREE.Vector3((Math.random() - 0.5) * 12, 0, (Math.random() - 0.5) * 10),
+                14
+            );
+            this.world.spawnCashOrHealthPickup(
+                'health',
+                new THREE.Vector3((Math.random() - 0.5) * 10, 0, (Math.random() - 0.5) * 10)
+            );
+        }
+
+        this.updateHUD();
+    }
+
+    createBotArchetype(waveNum, index, x, z) {
+        const skins = [0xd2996c, 0x8d5524, 0xe0ac69, 0x5c3818, 0xc68642];
+        const skinColor = skins[index % skins.length];
+
+        // Archetype progression
+        if (waveNum >= 4 && index % 4 === 0) {
+            return {
+                name: 'LSPD SWAT ENFORCER',
+                archetype: 'swat',
+                x, z,
+                scale: 1.06,
+                maxHp: 145 + waveNum * 12,
+                speed: 5.2,
+                damageMult: 1.25,
+                skinColor,
+                topColor: 0x0f172a,
+                pantsColor: 0x1e293b,
+                accentColor: 0x38bdf8,
+                initialWeapon: 'pipe'
+            };
+        }
+        if (waveNum >= 2 && index % 3 === 1) {
+            return {
+                name: 'HEAVY BRUISER TANK',
+                archetype: 'tank',
+                x, z,
+                scale: 1.16,
+                maxHp: 165 + waveNum * 15,
+                speed: 4.1,
+                damageMult: 1.35,
+                skinColor,
+                topColor: 0x3f3f46,
+                pantsColor: 0x18181b,
+                accentColor: 0xf59e0b
+            };
+        }
+        if (waveNum >= 2 && index % 3 === 2) {
+            const w = Math.random() < 0.55 ? 'bat' : 'knife';
+            return {
+                name: w === 'knife' ? 'CARTEL BLADE RUNNER' : 'BALLAS BAT SLUGGER',
+                archetype: 'weapon',
+                x, z,
+                scale: 1.0,
+                maxHp: 95 + waveNum * 10,
+                speed: 5.5,
+                damageMult: 1.15,
+                skinColor,
+                topColor: w === 'knife' ? 0x7f1d1d : 0x581c87,
+                pantsColor: 0x27272a,
+                accentColor: 0xef4444,
+                initialWeapon: w
+            };
+        }
+
+        // Standard aggressive street brawler / rusher
+        const hoodieColors = [0x7f1d1d, 0x14532d, 0x78350f, 0x312e81, 0x374151];
+        return {
+            name: index % 2 === 0 ? 'DAVIS STREET BRAWLER' : 'SOUTHSIDE RUSHER',
+            archetype: index % 2 === 0 ? 'brawler' : 'rusher',
+            x, z,
+            scale: 1.0,
+            maxHp: 85 + waveNum * 10,
+            speed: index % 2 === 0 ? 4.9 : 5.7,
+            damageMult: 1.0 + waveNum * 0.05,
+            skinColor,
+            topColor: hoodieColors[index % hoodieColors.length],
+            pantsColor: 0x1f242d,
+            accentColor: 0xeab308
+        };
+    }
+
+    bindEvents() {
+        window.addEventListener('resize', () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+            this.composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            this.keys[e.code] = true;
+            if (!this.isRunning || this.isGameOver) return;
+
+            if (e.code === 'KeyE') {
+                this.triggerPlayerHeavyAttack();
+            } else if (e.code === 'KeyF') {
+                this.triggerPlayerGrapple();
+            } else if (e.code === 'KeyG') {
+                this.tryPickupNearbyWeapon();
+            } else if (e.code === 'KeyQ') {
+                this.toggleTrevorRage();
+            } else if (e.code === 'KeyV') {
+                this.cycleCameraMode();
+            } else if (e.code === 'Space') {
+                // If moving with WASD while tapping Space, perform directional dodge roll/step
+                const moveVec = this.getPlayerMoveInputVector();
+                if (moveVec.lengthSq() > 0.1) {
+                    if (this.player.startDodge(moveVec)) {
+                        this.sound.playWhoosh(1.25);
+                    }
+                } else {
+                    if (this.player.state === 'idle' || this.player.state === 'move') {
+                        this.player.state = 'block';
+                        this.player.stateTimer = 0;
+                    }
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            this.keys[e.code] = false;
+            if (e.code === 'Space' && this.player && this.player.state === 'block') {
+                this.player.state = 'idle';
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!this.isRunning || this.isGameOver) return;
+            if (this.isPointerLocked || e.buttons === 1) {
+                this.camYaw -= e.movementX * 0.0028;
+                this.camPitch = THREE.MathUtils.clamp(
+                    this.camPitch + e.movementY * 0.0022,
+                    -0.18,
+                    0.85
+                );
+            }
+        });
+
+        window.addEventListener('mousedown', (e) => {
+            if (!this.isRunning || this.isGameOver) return;
+            // Ignore clicks on UI buttons
+            if (e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return;
+
+            if (!this.isPointerLocked && this.renderer.domElement.requestPointerLock) {
+                try {
+                    const p = this.renderer.domElement.requestPointerLock();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch (_) {}
+            }
+
+            if (e.button === 0) {
+                this.triggerPlayerLightCombo();
+            } else if (e.button === 2) {
+                this.triggerPlayerHeavyAttack();
+            }
+        });
+
+        window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        document.addEventListener('pointerlockchange', () => {
+            this.isPointerLocked = document.pointerLockElement === this.renderer.domElement;
+        });
+
+        // Start & Restart UI buttons
+        const startBtn = document.getElementById('btn-start-game');
+        startBtn.addEventListener('click', () => {
+            this.sound.init();
+            const quality = document.getElementById('graphics-quality').value;
+            this.bloodMode = document.getElementById('blood-setting').value;
+            this.bloomPass.enabled = quality === 'ultra';
+            if (this.world.rainSystem) {
+                this.world.rainSystem.visible = quality === 'ultra';
+            }
+
+            document.getElementById('start-overlay').classList.add('hidden');
+            this.isRunning = true;
+            if (this.renderer.domElement.requestPointerLock) {
+                try {
+                    const p = this.renderer.domElement.requestPointerLock();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch (_) {}
+            }
+        });
+
+        const restartBtn = document.getElementById('btn-restart');
+        restartBtn.addEventListener('click', () => {
+            this.restartGame();
+        });
+    }
+
+    cycleCameraMode() {
+        this.camModeIndex = (this.camModeIndex + 1) % this.camModes.length;
+        const mode = this.camModes[this.camModeIndex];
+        this.camera.fov = mode.fov;
+        this.camera.updateProjectionMatrix();
+    }
+
+    toggleTrevorRage() {
+        if (this.rageActive) {
+            this.rageActive = false;
+            document.getElementById('adrenaline-overlay').style.opacity = '0';
+            document.body.classList.remove('cinematic-active');
+            return;
+        }
+        if (this.rageCharge >= 30) {
+            this.rageActive = true;
+            document.getElementById('adrenaline-overlay').style.opacity = '1';
+            document.body.classList.add('cinematic-active');
+            this.spawnFloatingMarker(this.player.position, 'TREVOR RAGE MODE!', 'crit');
+            this.sound.playHit('heavy');
+        }
+    }
+
+    getNearestLivingEnemy(maxDist = 14) {
+        let best = null;
+        let bestDist = maxDist;
+        for (const e of this.enemies) {
+            if (e.state === 'dead') continue;
+            const d = e.position.distanceTo(this.player.position);
+            if (d < bestDist) {
+                bestDist = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    snapPlayerAimToTarget(maxSnapRange = 3.8) {
+        const target = this.getNearestLivingEnemy(maxSnapRange);
+        if (target) {
+            this.lockedTarget = target;
+            const dx = target.position.x - this.player.position.x;
+            const dz = target.position.z - this.player.position.z;
+            this.player.targetRotationY = Math.atan2(dx, dz);
+            this.player.rotationY = this.player.targetRotationY;
+            this.player.root.rotation.y = this.player.rotationY;
+        }
+    }
+
+    triggerPlayerLightCombo() {
+        if (!this.player || this.player.state === 'dead') return;
+        this.snapPlayerAimToTarget(3.6);
+
+        if (this.player.weapon) {
+            if (this.player.startAttack('weapon_swing')) {
+                this.sound.playWhoosh(0.85);
+            }
+            return;
+        }
+
+        const seq = ['jab', 'cross', 'uppercut'];
+        const atkType = seq[this.player.comboStep % seq.length];
+        if (this.player.startAttack(atkType)) {
+            this.player.comboStep = (this.player.comboStep + 1) % seq.length;
+            this.player.comboResetTimer = 1.15;
+            this.sound.playWhoosh(atkType === 'uppercut' ? 0.85 : 1.05);
+        }
+    }
+
+    triggerPlayerHeavyAttack() {
+        if (!this.player || this.player.state === 'dead') return;
+        this.snapPlayerAimToTarget(3.9);
+        if (this.player.startAttack('kick')) {
+            this.sound.playWhoosh(0.75);
+        }
+    }
+
+    triggerPlayerGrapple() {
+        if (!this.player || this.player.state === 'dead') return;
+        this.snapPlayerAimToTarget(3.2);
+        if (this.player.startAttack('grapple_throw')) {
+            this.sound.playWhoosh(0.7);
+        }
+    }
+
+    tryPickupNearbyWeapon() {
+        if (!this.player || this.player.state === 'dead') return;
+        let closestIdx = -1;
+        let closestDist = 2.4;
+
+        for (let i = 0; i < this.world.groundPickups.length; i++) {
+            const p = this.world.groundPickups[i];
+            if (p.kind !== 'weapon') continue;
+            const d = p.position.distanceTo(this.player.position);
+            if (d < closestDist) {
+                closestDist = d;
+                closestIdx = i;
+            }
+        }
+
+        if (closestIdx !== -1) {
+            const pickup = this.world.groundPickups[closestIdx];
+            // If player already holds a weapon, drop it on the street
+            const old = this.player.dropWeapon();
+            if (old) {
+                this.world.spawnWeaponPickup(old.type, this.player.position, old.durability);
+            }
+
+            this.player.equipWeapon(pickup.type, pickup.durability);
+            this.scene.remove(pickup.mesh);
+            this.world.groundPickups.splice(closestIdx, 1);
+
+            const names = {
+                bat: 'אלת בייסבול מעץ (WOODEN BAT)',
+                pipe: 'צינור פלדה כבד (STEEL PIPE)',
+                knife: 'סכין קרב (COMBAT KNIFE)'
+            };
+            this.spawnFloatingMarker(this.player.position, `EQUIPPED: ${pickup.type.toUpperCase()}`, 'counter');
+            this.sound.playBlock(true);
+            this.updateWeaponHUD(names[pickup.type]);
+        }
+    }
+
+    getPlayerMoveInputVector() {
+        const forward = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
+        const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)).normalize();
+        const move = new THREE.Vector3();
+
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) move.add(forward);
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) move.sub(forward);
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) move.add(right);
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) move.sub(right);
+
+        if (move.lengthSq() > 0.001) move.normalize();
+        return move;
+    }
+
+    updatePlayerControl(dt) {
+        const p = this.player;
+        if (!p || p.state === 'dead') return;
+
+        // Auto-collect cash & medkits on the street
+        for (let i = this.world.groundPickups.length - 1; i >= 0; i--) {
+            const item = this.world.groundPickups[i];
+            if (item.kind === 'weapon') continue;
+            if (item.position.distanceTo(p.position) < 1.35) {
+                if (item.kind === 'cash') {
+                    const amount = 45 + Math.floor(Math.random() * 65);
+                    this.cash += amount;
+                    this.spawnFloatingMarker(p.position, `+$${amount}`, 'counter');
+                } else if (item.kind === 'health') {
+                    p.hp = Math.min(p.maxHp, p.hp + 45);
+                    this.spawnFloatingMarker(p.position, '+45 HP MEDKIT', 'counter');
+                }
+                this.scene.remove(item.mesh);
+                this.world.groundPickups.splice(i, 1);
+                this.sound.playBlock(true);
+            }
+        }
+
+        // Hold Space to block
+        if (this.keys['Space'] && (p.state === 'idle' || p.state === 'move')) {
+            p.state = 'block';
+            p.stateTimer = 0;
+        }
+
+        if (p.state === 'idle' || p.state === 'move') {
+            const move = this.getPlayerMoveInputVector();
+            if (move.lengthSq() > 0.01) {
+                const isSprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && p.stamina > 5;
+                const spd = p.speed * (isSprinting ? 1.42 : 1.0) * (this.rageActive ? 1.2 : 1.0);
+                if (isSprinting) {
+                    p.stamina = Math.max(0, p.stamina - dt * 16);
+                }
+                p.velocity.x = THREE.MathUtils.lerp(p.velocity.x, move.x * spd, dt * 12);
+                p.velocity.z = THREE.MathUtils.lerp(p.velocity.z, move.z * spd, dt * 12);
+                p.targetRotationY = Math.atan2(move.x, move.z);
+                p.state = 'move';
+            } else {
+                p.state = 'idle';
+            }
+        }
+    }
+
+    updateEnemiesAI(dt) {
+        const p = this.player;
+        if (!p) return;
+
+        // Count how many bots are actively engaging in close melee range to coordinate flanking
+        let closeAttackers = 0;
+
+        for (const bot of this.enemies) {
+            if (bot.state === 'dead') continue;
+
+            const toPlayer = new THREE.Vector3().subVectors(p.position, bot.position);
+            toPlayer.y = 0;
+            const dist = toPlayer.length();
+            const dir = dist > 0.001 ? toPlayer.clone().divideScalar(dist) : new THREE.Vector3(0, 0, 1);
+
+            // Always face player when upright
+            if (bot.state === 'idle' || bot.state === 'move' || bot.state === 'block') {
+                bot.targetRotationY = Math.atan2(dir.x, dir.z);
+            }
+
+            bot.aiDecisionTimer -= dt;
+            if (bot.aiDecisionTimer <= 0) {
+                bot.aiDecisionTimer = 0.35 + Math.random() * 0.45;
+                if (Math.random() < 0.35) bot.strafeSign *= -1;
+
+                // Smart reaction if player is swinging at this bot
+                if (dist < 2.5 && p.state === 'attack' && Math.random() < 0.32) {
+                    bot.state = 'block';
+                    bot.stateTimer = 0;
+                    continue;
+                } else if (bot.state === 'block') {
+                    bot.state = 'idle';
+                }
+            }
+
+            if (bot.state !== 'idle' && bot.state !== 'move') continue;
+
+            const attackRange = bot.weapon ? 2.05 : 1.68;
+
+            if (dist <= attackRange) {
+                // In strike range!
+                if (bot.aiDecisionTimer <= 0.15) {
+                    bot.aiDecisionTimer = 0.55 + Math.random() * 0.5;
+                    if (bot.weapon) {
+                        bot.startAttack('weapon_swing');
+                        this.sound.playWhoosh(0.88);
+                    } else {
+                        const r = Math.random();
+                        if (r < 0.42) {
+                            bot.startAttack('jab');
+                            this.sound.playWhoosh(1.0);
+                        } else if (r < 0.76) {
+                            bot.startAttack('cross');
+                            this.sound.playWhoosh(0.95);
+                        } else if (r < 0.90) {
+                            bot.startAttack('uppercut');
+                            this.sound.playWhoosh(0.85);
+                        } else {
+                            bot.startAttack('kick');
+                            this.sound.playWhoosh(0.75);
+                        }
+                    }
+                } else {
+                    // Micro-footwork while in pocket
+                    const perp = new THREE.Vector3(-dir.z * bot.strafeSign, 0, dir.x * bot.strafeSign);
+                    bot.velocity.x = perp.x * bot.speed * 0.45;
+                    bot.velocity.z = perp.z * bot.speed * 0.45;
+                    bot.state = 'move';
+                }
+            } else if (dist < 4.5 && closeAttackers >= 2 && bot.archetype !== 'rusher') {
+                // Circle flank like GTA V street brawlers while 2 teammates press player
+                const perp = new THREE.Vector3(-dir.z * bot.strafeSign, 0, dir.x * bot.strafeSign);
+                const blend = dir.clone().multiplyScalar(0.35).addScaledVector(perp, 0.85).normalize();
+                bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, blend.x * bot.speed * 0.78, dt * 8);
+                bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, blend.z * bot.speed * 0.78, dt * 8);
+                bot.state = 'move';
+            } else {
+                // Close distance aggressively
+                if (dist < 3.4) closeAttackers++;
+                bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, dir.x * bot.speed, dt * 9);
+                bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, dir.z * bot.speed, dt * 9);
+                bot.state = 'move';
+            }
+        }
+
+        // Prevent enemies from stacking on the exact same coordinate
+        const allFighters = [this.player, ...this.enemies.filter(e => e.state !== 'dead')];
+        for (let i = 0; i < allFighters.length; i++) {
+            for (let j = i + 1; j < allFighters.length; j++) {
+                const a = allFighters[i];
+                const b = allFighters[j];
+                const dx = b.position.x - a.position.x;
+                const dz = b.position.z - a.position.z;
+                const minSep = 0.76;
+                const dSq = dx * dx + dz * dz;
+                if (dSq < minSep * minSep && dSq > 0.0001) {
+                    const d = Math.sqrt(dSq);
+                    const push = (minSep - d) * 0.5 / d;
+                    a.position.x -= dx * push;
+                    a.position.z -= dz * push;
+                    b.position.x += dx * push;
+                    b.position.z += dz * push;
+                }
+            }
+        }
+    }
+
+    resolveCombatHits() {
+        const activeFighters = [this.player, ...this.enemies];
+
+        for (const attacker of activeFighters) {
+            if (!attacker || attacker.state !== 'attack' || !attacker.currentAttack) continue;
+            if (attacker.attackHitTriggered) continue;
+            if (attacker.stateTimer < attacker.currentAttack.hitTime) continue;
+
+            attacker.attackHitTriggered = true;
+            const atk = attacker.currentAttack;
+            const attFwd = new THREE.Vector3(Math.sin(attacker.rotationY), 0, Math.cos(attacker.rotationY));
+
+            const potentialTargets = attacker.isPlayer
+                ? this.enemies
+                : [this.player];
+
+            let connectedAny = false;
+
+            for (const target of potentialTargets) {
+                if (!target || target.state === 'dead') continue;
+
+                const toTarget = new THREE.Vector3().subVectors(target.position, attacker.position);
+                toTarget.y = 0;
+                const dist = toTarget.length();
+                if (dist > atk.range) continue;
+
+                const dir = dist > 0.001 ? toTarget.clone().divideScalar(dist) : attFwd.clone();
+                const dot = attFwd.dot(dir);
+                if (dot < 0.25) continue; // Target must be inside forward strike cone
+
+                // Calculate damage & knockback
+                let dmg = atk.damage * attacker.damageMult;
+                if (attacker.isPlayer && this.rageActive) {
+                    dmg *= 1.65;
+                }
+
+                const kb = dir.clone().multiplyScalar(atk.knockback * (this.rageActive && attacker.isPlayer ? 1.35 : 1.0));
+                const res = target.applyDamage(dmg, kb, {
+                    knockdown: atk.knockdown || (attacker.isPlayer && this.rageActive && atk.isHeavy),
+                    guardBreak: atk.guardBreak
+                });
+
+                if (res.dodged) {
+                    this.spawnFloatingMarker(target.position, 'DODGED!', 'counter');
+                    continue;
+                }
+
+                if (!res.hit) continue;
+                connectedAny = true;
+
+                const hitPos = attacker.getAttackWorldOrigin();
+
+                if (res.blocked) {
+                    this.sound.playBlock(res.parried);
+                    this.spawnSparks(hitPos, res.parried ? 18 : 9, res.parried ? 0x38ef7d : 0xfbbf24);
+
+                    if (res.parried && target.isPlayer) {
+                        // GTA Counter-Stun! Slow down time briefly and stun attacker
+                        attacker.state = 'hitstun';
+                        attacker.stateTimer = -0.25;
+                        this.hitStopTimer = 0.07;
+                        this.rageCharge = Math.min(100, this.rageCharge + 14);
+                        this.spawnFloatingMarker(target.position, 'PERFECT COUNTER!', 'counter');
+                    } else {
+                        this.spawnFloatingMarker(target.position, 'BLOCKED', '');
+                    }
+                    continue;
+                }
+
+                // Direct unblocked flesh/bone hit!
+                const soundKind = attacker.weapon
+                    ? (attacker.weapon.type === 'knife' ? 'knife' : 'pipe')
+                    : (atk.isHeavy ? 'heavy' : 'punch');
+                this.sound.playHit(soundKind);
+
+                // Degrade weapon durability
+                if (attacker.weapon) {
+                    attacker.weapon.durability--;
+                    if (attacker.weapon.durability <= 0) {
+                        attacker.dropWeapon();
+                        this.spawnFloatingMarker(attacker.position, 'WEAPON SHATTERED!', 'crit');
+                        if (attacker.isPlayer) this.updateWeaponHUD();
+                    } else if (attacker.isPlayer) {
+                        this.updateWeaponHUD();
+                    }
+                }
+
+                // Blood spray particles + permanent blood puddle on asphalt
+                const bloodCount = this.bloodMode === 'brutal' ? (atk.isHeavy ? 34 : 20) : 12;
+                this.spawnBloodSpray(hitPos, dir, bloodCount);
+                if (this.bloodMode === 'brutal' || atk.isHeavy || res.killed) {
+                    this.world.addBloodDecal(target.position);
+                }
+
+                // Check if victim slammed into a car or burning barrel for bonus environmental damage
+                this.checkEnvironmentalSlam(target);
+
+                // Camera shake & Hit-Stop freeze frames for visceral crunch
+                this.camShake = Math.min(0.45, this.camShake + (atk.isHeavy ? 0.28 : 0.14));
+                if (atk.isHeavy || res.killed) {
+                    this.hitStopTimer = res.killed ? 0.095 : 0.055;
+                }
+
+                if (attacker.isPlayer) {
+                    this.lockedTarget = target;
+                    this.combo++;
+                    this.maxCombo = Math.max(this.maxCombo, this.combo);
+                    this.comboTimer = 3.2;
+                    if (!this.rageActive) {
+                        this.rageCharge = Math.min(100, this.rageCharge + (atk.isHeavy ? 10 : 6));
+                    }
+
+                    const label = res.killed
+                        ? `KO! -${res.damageDealt}`
+                        : (atk.isHeavy ? `${atk.name}! -${res.damageDealt}` : `-${res.damageDealt}`);
+                    this.spawnFloatingMarker(target.position, label, atk.isHeavy || res.killed ? 'crit' : '');
+
+                    if (res.killed) {
+                        this.onEnemyKilled(target);
+                    }
+                } else if (target.isPlayer) {
+                    // Player took a direct hit: flash red blood vignette & reset combo
+                    this.combo = 0;
+                    const overlay = document.getElementById('damage-overlay');
+                    overlay.style.opacity = '0.9';
+                    setTimeout(() => {
+                        if (!this.isGameOver) overlay.style.opacity = '0';
+                    }, 220);
+
+                    this.spawnFloatingMarker(this.player.position, `-${res.damageDealt}`, 'crit');
+
+                    if (res.killed) {
+                        this.triggerPlayerWasted();
+                    }
+                }
+            }
+        }
+    }
+
+    checkEnvironmentalSlam(victim) {
+        for (const obs of this.world.bounds.obstacles) {
+            const dx = victim.position.x - obs.x;
+            const dz = victim.position.z - obs.z;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist < obs.radius + 0.85 && victim.velocity.length() > 3.2) {
+                const bonus = obs.isHazard ? 22 : 15;
+                victim.hp = Math.max(0, victim.hp - bonus);
+                this.spawnSparks(victim.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 22, 0xff8800);
+                const msg = obs.isHazard ? `FIRE BARREL BURN! -${bonus}` : `CAR HOOD SLAM! -${bonus}`;
+                this.spawnFloatingMarker(victim.position, msg, 'crit');
+                if (victim.hp <= 0 && victim.state !== 'dead') {
+                    victim.enterRagdollDeath(victim.velocity);
+                    if (!victim.isPlayer) this.onEnemyKilled(victim);
+                    else this.triggerPlayerWasted();
+                }
+                break;
+            }
+        }
+    }
+
+    onEnemyKilled(enemy) {
+        this.kills++;
+        const cashReward = 35 + this.wave * 15;
+        this.cash += cashReward;
+
+        // Drop enemy's weapon or cash stack on the street
+        const dropped = enemy.dropWeapon();
+        if (dropped) {
+            this.world.spawnWeaponPickup(dropped.type, enemy.position, dropped.durability);
+        } else if (Math.random() < 0.65) {
+            this.world.spawnCashOrHealthPickup(
+                Math.random() < 0.25 ? 'health' : 'cash',
+                enemy.position
+            );
+        }
+
+        // Move to corpses array so ragdoll stays on the asphalt for realism
+        this.corpses.push(enemy);
+        if (this.corpses.length > 14) {
+            const old = this.corpses.shift();
+            old.destroy();
+        }
+    }
+
+    triggerPlayerWasted() {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.timeScale = 0.25; // Classic GTA V Wasted slow-motion camera pull
+        this.sound.playWasted();
+
+        if (document.pointerLockElement) {
+            document.exitPointerLock();
+        }
+
+        document.getElementById('damage-overlay').style.opacity = '0.95';
+        document.getElementById('final-wave').textContent = this.wave;
+        document.getElementById('final-kills').textContent = this.kills;
+        document.getElementById('final-combo').textContent = `x${this.maxCombo}`;
+        document.getElementById('final-cash').textContent = `$${this.cash}`;
+        document.getElementById('wasted-overlay').classList.remove('hidden');
+    }
+
+    restartGame() {
+        this.isGameOver = false;
+        this.timeScale = 1.0;
+        this.rageActive = false;
+        this.rageCharge = 35;
+        this.wave = 1;
+        this.kills = 0;
+        this.cash = 0;
+        this.combo = 0;
+        this.maxCombo = 0;
+
+        document.getElementById('wasted-overlay').classList.add('hidden');
+        document.getElementById('damage-overlay').style.opacity = '0';
+        document.getElementById('adrenaline-overlay').style.opacity = '0';
+        document.body.classList.remove('cinematic-active');
+
+        for (const e of this.enemies) e.destroy();
+        for (const c of this.corpses) c.destroy();
+        this.enemies = [];
+        this.corpses = [];
+        this.lockedTarget = null;
+
+        this.setupPlayer();
+        this.updateWeaponHUD();
+        this.spawnWave(1);
+
+        if (this.renderer.domElement.requestPointerLock) {
+            this.renderer.domElement.requestPointerLock();
+        }
+    }
+
+    spawnBloodSpray(origin, dir, count = 20) {
+        const geo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+        for (let i = 0; i < count; i++) {
+            const mat = new THREE.MeshBasicMaterial({
+                color: Math.random() < 0.5 ? 0x99080c : 0x5c0204
+            });
+            const drop = new THREE.Mesh(geo, mat);
+            drop.position.copy(origin);
+            const vel = new THREE.Vector3(
+                dir.x * (1.8 + Math.random() * 3.5) + (Math.random() - 0.5) * 3.2,
+                1.2 + Math.random() * 3.4,
+                dir.z * (1.8 + Math.random() * 3.5) + (Math.random() - 0.5) * 3.2
+            );
+            this.scene.add(drop);
+            this.particles.push({ mesh: drop, vel, life: 0.55 + Math.random() * 0.35 });
+        }
+    }
+
+    spawnSparks(origin, count = 12, colorHex = 0xfbbf24) {
+        const geo = new THREE.BoxGeometry(0.04, 0.04, 0.12);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        for (let i = 0; i < count; i++) {
+            const spark = new THREE.Mesh(geo, mat);
+            spark.position.copy(origin);
+            const vel = new THREE.Vector3(
+                (Math.random() - 0.5) * 7,
+                1.5 + Math.random() * 4.5,
+                (Math.random() - 0.5) * 7
+            );
+            this.scene.add(spark);
+            this.particles.push({ mesh: spark, vel, life: 0.28 + Math.random() * 0.2 });
+        }
+    }
+
+    updateParticles(dt) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            pt.life -= dt;
+            if (pt.life <= 0) {
+                this.scene.remove(pt.mesh);
+                this.particles.splice(i, 1);
+                continue;
+            }
+            pt.vel.y -= 14.5 * dt;
+            pt.mesh.position.addScaledVector(pt.vel, dt);
+            if (pt.mesh.position.y < 0.03) {
+                pt.mesh.position.y = 0.03;
+                pt.vel.multiplyScalar(0.3);
+            }
+        }
+    }
+
+    spawnFloatingMarker(worldPos, text, styleClass = '') {
+        const container = document.getElementById('floating-markers');
+        const proj = worldPos.clone().add(new THREE.Vector3(0, 1.85, 0)).project(this.camera);
+        if (proj.z > 1) return;
+
+        const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+
+        const el = document.createElement('div');
+        el.className = `hit-marker ${styleClass}`;
+        el.textContent = text;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 780);
+    }
+
+    updateCamera(dt) {
+        if (!this.player) return;
+
+        if (this.isGameOver) {
+            // GTA V Wasted slow aerial rise and tilt over fallen player
+            this.camYaw += dt * 0.35;
+            const targetPos = new THREE.Vector3(
+                this.player.position.x + Math.sin(this.camYaw) * 4.5,
+                4.8,
+                this.player.position.z + Math.cos(this.camYaw) * 4.5
+            );
+            this.currentCamPos.lerp(targetPos, dt * 2.5);
+            this.camera.position.copy(this.currentCamPos);
+            this.camera.lookAt(this.player.position.x, 0.4, this.player.position.z);
+            return;
+        }
+
+        const mode = this.camModes[this.camModeIndex];
+        const back = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+        const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+
+        const desiredPos = this.player.position.clone()
+            .addScaledVector(back, mode.dist * Math.cos(this.camPitch))
+            .addScaledVector(right, mode.shoulder);
+        desiredPos.y = this.player.position.y + mode.height + Math.sin(this.camPitch) * mode.dist;
+
+        // Clamp camera inside street walls
+        desiredPos.x = THREE.MathUtils.clamp(desiredPos.x, -19.2, 19.2);
+        desiredPos.z = THREE.MathUtils.clamp(desiredPos.z, -19.2, 19.2);
+        desiredPos.y = Math.max(0.65, desiredPos.y);
+
+        this.currentCamPos.lerp(desiredPos, Math.min(1, dt * 16));
+
+        const desiredLook = this.player.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+        this.currentCamLook.lerp(desiredLook, Math.min(1, dt * 18));
+
+        this.camera.position.copy(this.currentCamPos);
+
+        // Apply visceral camera shake on impact
+        if (this.camShake > 0.001) {
+            this.camera.position.x += (Math.random() - 0.5) * this.camShake;
+            this.camera.position.y += (Math.random() - 0.5) * this.camShake;
+            this.camShake = Math.max(0, this.camShake - dt * 1.4);
+        }
+
+        this.camera.lookAt(this.currentCamLook);
+    }
+
+    updateWantedStars() {
+        const stars = document.querySelectorAll('#wanted-stars .star');
+        stars.forEach((s, idx) => {
+            if (idx < this.wantedLevel) s.classList.add('active');
+            else s.classList.remove('active');
+        });
+    }
+
+    updateWeaponHUD(customName) {
+        const iconEl = document.getElementById('weapon-icon');
+        const nameEl = document.getElementById('weapon-name');
+        const durWrap = document.getElementById('weapon-durability-wrap');
+        const durFill = document.getElementById('weapon-durability-fill');
+
+        if (!this.player || !this.player.weapon) {
+            iconEl.textContent = '👊';
+            nameEl.textContent = 'אגרופים חשופים (BARE FISTS)';
+            durWrap.classList.add('hidden');
+            return;
+        }
+
+        const w = this.player.weapon;
+        const icons = { bat: '🏏', pipe: '🔧', knife: '🔪' };
+        const names = {
+            bat: 'אלת בייסבול מעץ (WOODEN BAT)',
+            pipe: 'צינור פלדה כבד (STEEL PIPE)',
+            knife: 'סכין קרב (COMBAT KNIFE)'
+        };
+        iconEl.textContent = icons[w.type] || '🏏';
+        nameEl.textContent = customName || names[w.type];
+        durWrap.classList.remove('hidden');
+        durFill.style.width = `${Math.max(0, (w.durability / w.maxDurability) * 100)}%`;
+    }
+
+    updateHUD() {
+        if (!this.player) return;
+
+        // Health, Stamina, Special Rage bars
+        const hpPct = Math.max(0, (this.player.hp / this.player.maxHp) * 100);
+        const hpFill = document.getElementById('hp-fill');
+        hpFill.style.width = `${hpPct}%`;
+        if (hpPct < 30) hpFill.classList.add('low-hp');
+        else hpFill.classList.remove('low-hp');
+
+        const stamPct = Math.max(0, (this.player.stamina / this.player.maxStamina) * 100);
+        document.getElementById('stamina-fill').style.width = `${stamPct}%`;
+        document.getElementById('special-fill').style.width = `${this.rageCharge}%`;
+
+        document.getElementById('cash-value').textContent = this.cash.toLocaleString();
+        document.getElementById('wave-number').textContent = this.wave;
+        document.getElementById('kills-number').textContent = this.kills;
+
+        // Combo Banner
+        const comboBanner = document.getElementById('combo-banner');
+        if (this.combo >= 2) {
+            comboBanner.classList.remove('hidden');
+            document.getElementById('combo-count').textContent = `x${this.combo}`;
+        } else {
+            comboBanner.classList.add('hidden');
+        }
+
+        // 3D Target Lock-on Reticle
+        const reticle = document.getElementById('lock-reticle');
+        if (this.lockedTarget && this.lockedTarget.state !== 'dead' && !this.isGameOver) {
+            const chestWorld = this.lockedTarget.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+            const proj = chestWorld.project(this.camera);
+            if (proj.z < 1) {
+                reticle.classList.remove('hidden');
+                const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+                const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+                reticle.style.left = `${sx}px`;
+                reticle.style.top = `${sy}px`;
+                document.getElementById('target-name').textContent = this.lockedTarget.name;
+                const tPct = Math.max(0, (this.lockedTarget.hp / this.lockedTarget.maxHp) * 100);
+                document.getElementById('target-hp-fill').style.width = `${tPct}%`;
+            } else {
+                reticle.classList.add('hidden');
+            }
+        } else {
+            reticle.classList.add('hidden');
+        }
+
+        this.drawGTARadar();
+    }
+
+    drawGTARadar() {
+        const ctx = this.radarCtx;
+        const w = this.radarCanvas.width;
+        const h = this.radarCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Dark satellite road grid background
+        ctx.fillStyle = '#0e151f';
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const scale = 3.8;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(this.camYaw);
+
+        // Street asphalt block relative to player
+        const px = this.player.position.x;
+        const pz = this.player.position.z;
+
+        ctx.fillStyle = '#1d2736';
+        ctx.strokeStyle = 'rgba(255, 183, 3, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect((-18 - px) * scale, (-18 - pz) * scale, 36 * scale, 36 * scale);
+        ctx.strokeRect((-18 - px) * scale, (-18 - pz) * scale, 36 * scale, 36 * scale);
+
+        // Parked Vehicles on Radar
+        ctx.fillStyle = '#475569';
+        for (const obs of this.world.bounds.obstacles) {
+            const ox = (obs.x - px) * scale;
+            const oz = (obs.z - pz) * scale;
+            ctx.beginPath();
+            ctx.arc(ox, oz, obs.radius * scale * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Ground Weapon & Health Pickups
+        for (const item of this.world.groundPickups) {
+            const ix = (item.position.x - px) * scale;
+            const iz = (item.position.z - pz) * scale;
+            ctx.fillStyle = item.kind === 'health' ? '#22c55e' : '#fbbf24';
+            ctx.fillRect(ix - 2.5, iz - 2.5, 5, 5);
+        }
+
+        // Enemy Red Blips (GTA V Radar style)
+        for (const e of this.enemies) {
+            if (e.state === 'dead') continue;
+            const ex = (e.position.x - px) * scale;
+            const ez = (e.position.z - pz) * scale;
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(ex, ez, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        ctx.restore();
+
+        // Player white directional arrow at radar center
+        ctx.save();
+        ctx.translate(cx, cy);
+        const relPlayerRot = this.player.rotationY - this.camYaw;
+        ctx.rotate(-relPlayerRot + Math.PI);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(5.5, 6);
+        ctx.lineTo(0, 3);
+        ctx.lineTo(-5.5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    animate() {
+        requestAnimationFrame(() => this.animate());
+
+        const rawDt = Math.min(0.05, this.clock.getDelta());
+        this.elapsedTime += rawDt;
+
+        // Hit-Stop micro-freeze on heavy punches
+        if (this.hitStopTimer > 0) {
+            this.hitStopTimer -= rawDt;
+            this.updateCamera(rawDt * 0.25);
+            this.composer.render();
+            return;
+        }
+
+        // Rage Mode Slow-Motion Drain
+        if (this.rageActive && !this.isGameOver) {
+            this.timeScale = 0.52;
+            this.rageCharge = Math.max(0, this.rageCharge - rawDt * 18);
+            if (this.rageCharge <= 0) {
+                this.toggleTrevorRage();
+            }
+        } else if (!this.isGameOver) {
+            this.timeScale = 1.0;
+        }
+
+        const dt = rawDt * this.timeScale;
+
+        this.world.update(dt, this.elapsedTime);
+
+        if (this.isRunning) {
+            if (!this.isGameOver) {
+                this.updatePlayerControl(dt);
+                this.updateEnemiesAI(dt);
+                this.resolveCombatHits();
+            }
+
+            if (this.comboTimer > 0) {
+                this.comboTimer -= rawDt;
+                if (this.comboTimer <= 0) this.combo = 0;
+            }
+
+            // Update player, active enemies, and ragdoll corpses
+            this.player.update(dt, this.world.bounds);
+
+            let aliveEnemies = 0;
+            for (let i = this.enemies.length - 1; i >= 0; i--) {
+                const e = this.enemies[i];
+                e.update(dt, this.world.bounds);
+                if (e.state !== 'dead') {
+                    aliveEnemies++;
+                } else {
+                    // Remove from active enemy list (already tracked in this.corpses)
+                    this.enemies.splice(i, 1);
+                }
+            }
+
+            for (const c of this.corpses) {
+                c.update(dt, this.world.bounds);
+            }
+
+            // Check if wave cleared
+            if (aliveEnemies === 0 && !this.isGameOver) {
+                this.waveTransitionTimer += rawDt;
+                if (this.waveTransitionTimer > 2.0) {
+                    this.waveTransitionTimer = 0;
+                    // Heal player slightly between waves
+                    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 30);
+                    this.spawnWave(this.wave + 1);
+                }
+            }
+        } else {
+            // Orbit cinematic preview camera around street fighter while on start screen
+            this.camYaw += rawDt * 0.25;
+            this.player.update(dt, this.world.bounds);
+            for (const e of this.enemies) e.update(dt * 0.2, this.world.bounds);
+        }
+
+        this.updateParticles(dt);
+        this.updateCamera(rawDt);
+        this.updateHUD();
+        this.composer.render();
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    window.gtaGame = new GTAStreetBrawlerGame();
+});
