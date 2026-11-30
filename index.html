@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261130_v8";
+            const BUILD_VERSION = "20261130_v9";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -45,7 +45,23 @@
     <!-- 3D Viewport -->
     <div id="game-container"></div>
 
-    <!-- Screen Blood & Vignette Overlay -->
+    <!-- Crosshair / Sniper Scope Overlay -->
+    <div id="crosshair" class="crosshair-normal">
+        <div class="ch-dot"></div>
+        <div class="ch-line ch-top"></div>
+        <div class="ch-line ch-bottom"></div>
+        <div class="ch-line ch-left"></div>
+        <div class="ch-line ch-right"></div>
+    </div>
+    <div id="scope-overlay" class="hidden">
+        <div class="scope-lens">
+            <div class="scope-cross-h"></div>
+            <div class="scope-cross-v"></div>
+            <div class="scope-circle"></div>
+        </div>
+        <div class="scope-vignette"></div>
+        <div class="scope-slowmo-tag">SLOW-MOTION AIMING</div>
+    </div>
     <div id="damage-overlay"></div>
     <div id="adrenaline-overlay"></div>
     <div id="cinematic-bars">
@@ -72,6 +88,7 @@
             </div>
         </div>
         <div id="action-buttons">
+            <button id="btn-touch-aim" class="touch-btn aim-btn" title="כוונת הילוך איטי">🎯</button>
             <button id="btn-touch-strike" class="touch-btn strike-btn" title="ירי ברובה">🔫</button>
         </div>
     </div>
