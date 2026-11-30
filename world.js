@@ -1,0 +1,539 @@
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+
+/**
+ * Los Santos Night Street Arena (Davis Ave / Back Alley)
+ * Builds wet reflective asphalt, sidewalks, brick industrial buildings, neon signs,
+ * parked muscle & police cruiser cars with flashing sirens, burning oil drums,
+ * and rain particles.
+ */
+export class LosSantosWorld {
+    constructor(scene, textures) {
+        this.scene = scene;
+        this.textures = textures;
+        this.bounds = {
+            minX: -17.5,
+            maxX: 17.5,
+            minZ: -17.5,
+            maxZ: 17.5,
+            obstacles: []
+        };
+
+        this.sirenLights = [];
+        this.fireLights = [];
+        this.bloodDecals = [];
+        this.groundPickups = [];
+        this.rainSystem = null;
+
+        this.buildLighting();
+        this.buildStreetAndBuildings();
+        this.buildVehicles();
+        this.buildStreetProps();
+        this.buildRain();
+    }
+
+    buildLighting() {
+        // Cool urban moonlight + warm street bounce
+        const hemi = new THREE.HemisphereLight(0x4c689e, 0x1b1512, 0.85);
+        this.scene.add(hemi);
+
+        // Key moonlight / high mast stadium-style streetlight with crisp shadows
+        const dirLight = new THREE.DirectionalLight(0xdbeafe, 1.55);
+        dirLight.position.set(16, 26, 14);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 65;
+        const d = 22;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        this.scene.add(dirLight);
+
+        // Warm Sodium Streetlamps around the arena
+        const lampPositions = [
+            [-14, 6.2, -14],
+            [14, 6.2, -14],
+            [-14, 6.2, 14],
+            [14, 6.2, 14]
+        ];
+
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.4, metalness: 0.8 });
+        const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffb366 });
+
+        lampPositions.forEach(([x, y, z]) => {
+            const pl = new THREE.PointLight(0xff9e44, 32, 24, 1.6);
+            pl.position.set(x, y, z);
+            this.scene.add(pl);
+
+            // Physical Pole
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, y, 10), poleMat);
+            pole.position.set(x * 1.12, y / 2, z * 1.12);
+            pole.castShadow = true;
+            this.scene.add(pole);
+
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.1), poleMat);
+            arm.position.set(x * 1.05, y, z * 1.05);
+            arm.lookAt(0, y, 0);
+            this.scene.add(arm);
+
+            const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.28), bulbMat);
+            fixture.position.set(x, y - 0.06, z);
+            this.scene.add(fixture);
+        });
+    }
+
+    buildStreetAndBuildings() {
+        const asphalt = this.textures.asphalt;
+        const roadMat = new THREE.MeshStandardMaterial({
+            map: asphalt.map,
+            normalMap: asphalt.normalMap,
+            normalScale: new THREE.Vector2(0.55, 0.55),
+            roughnessMap: asphalt.roughnessMap,
+            roughness: 0.72,
+            metalness: 0.18,
+            envMapIntensity: 1.95,
+            transparent: true,
+            opacity: 0.84
+        });
+
+        // UE5 Lumen-style Real-Time Planar Wet Asphalt Reflection Underlay
+        const mirrorGeo = new THREE.PlaneGeometry(42, 42);
+        const groundMirror = new Reflector(mirrorGeo, {
+            clipBias: 0.003,
+            textureWidth: Math.floor(window.innerWidth * 0.65),
+            textureHeight: Math.floor(window.innerHeight * 0.65),
+            color: 0x263244
+        });
+        groundMirror.rotation.x = -Math.PI / 2;
+        groundMirror.position.y = -0.015;
+        this.scene.add(groundMirror);
+
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.receiveShadow = true;
+        this.scene.add(road);
+
+        // Concrete curbs & sidewalks framing the 36x36 combat street
+        const curbMat = new THREE.MeshStandardMaterial({
+            color: 0x383c42,
+            roughness: 0.72,
+            metalness: 0.08
+        });
+
+        const sidewalkConfigs = [
+            { x: 0, z: -20.5, w: 44, d: 5 },
+            { x: 0, z: 20.5, w: 44, d: 5 },
+            { x: -20.5, z: 0, w: 5, d: 36 },
+            { x: 20.5, z: 0, w: 5, d: 36 }
+        ];
+
+        sidewalkConfigs.forEach(cfg => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, 0.24, cfg.d), curbMat);
+            mesh.position.set(cfg.x, 0.12, cfg.z);
+            mesh.receiveShadow = true;
+            this.scene.add(mesh);
+        });
+
+        // Surrounding Los Santos Brick Warehouses, Liquor Store & Skyline
+        const brick = this.textures.brick;
+        const wallMat = new THREE.MeshStandardMaterial({
+            map: brick.map,
+            normalMap: brick.normalMap,
+            normalScale: new THREE.Vector2(0.7, 0.7),
+            roughness: 0.82,
+            metalness: 0.05
+        });
+
+        const buildings = [
+            { x: 0, z: -24, w: 44, h: 14, d: 4 },
+            { x: -24, z: 0, w: 4, h: 16, d: 44 },
+            { x: 24, z: 0, w: 4, h: 15, d: 44 },
+            { x: -15, z: 24, w: 16, h: 12, d: 4 },
+            { x: 15, z: 24, w: 16, h: 12, d: 4 }
+        ];
+
+        buildings.forEach(b => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), wallMat);
+            mesh.position.set(b.x, b.h / 2, b.z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            this.scene.add(mesh);
+        });
+
+        // Emissive Neon Signs ("LOS SANTOS LIQUOR", "24/7 BRAWL CLUB", "PAWN & GUNS")
+        this.addNeonSign('LOS SANTOS LIQUOR', 0xff2a6d, 0, 5.2, -21.85, 0);
+        this.addNeonSign('UNDERGROUND FIGHT CLUB', 0x05d5ff, -21.85, 5.8, -2, Math.PI / 2);
+        this.addNeonSign('DAVIS AUTO & PAWN', 0xffb703, 21.85, 5.5, 2, -Math.PI / 2);
+
+        // Distant Downtown Los Santos Skyscraper silhouettes with lit windows
+        const towerMat = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.4, metalness: 0.6 });
+        const towerOffsets = [
+            [-38, 46, -55, 14, 14],
+            [-12, 62, -62, 16, 16],
+            [18, 52, -58, 15, 14],
+            [42, 40, -50, 12, 12]
+        ];
+        towerOffsets.forEach(([x, h, z, w, d]) => {
+            const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
+            tower.position.set(x, h / 2, z);
+            this.scene.add(tower);
+        });
+    }
+
+    addNeonSign(text, hexColor, x, y, z, rotY) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#090b10';
+        ctx.fillRect(0, 0, 512, 128);
+
+        const colorStr = '#' + new THREE.Color(hexColor).getHexString();
+        ctx.strokeStyle = colorStr;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(10, 10, 492, 108);
+
+        ctx.font = 'bold 42px "Oswald", Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = colorStr;
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, 256, 64);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+
+        const signMat = new THREE.MeshBasicMaterial({ map: tex });
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.8), signMat);
+        sign.position.set(x, y, z);
+        sign.rotation.y = rotY;
+        this.scene.add(sign);
+
+        const glow = new THREE.PointLight(hexColor, 14, 14, 1.8);
+        glow.position.set(x + Math.sin(rotY) * 1.2, y, z + Math.cos(rotY) * 1.2);
+        this.scene.add(glow);
+    }
+
+    buildVehicles() {
+        // 1. LSPD Police Cruiser parked diagonally at corner with flashing red/blue lightbar
+        this.createCar({
+            x: -11.5,
+            z: -11.0,
+            rotY: 0.58,
+            bodyColor: 0x11151c,
+            roofColor: 0xf1f5f9,
+            isPolice: true
+        });
+
+        // 2. Metallic Cherry Red Muscle Car parked on right curb
+        this.createCar({
+            x: 12.2,
+            z: -6.5,
+            rotY: -0.18,
+            bodyColor: 0x991b1b,
+            roofColor: 0x7f1d1d,
+            isPolice: false
+        });
+    }
+
+    createCar({ x, z, rotY, bodyColor, roofColor, isPolice }) {
+        const car = new THREE.Group();
+        car.position.set(x, 0, z);
+        car.rotation.y = rotY;
+
+        // Clearcoat automotive paint
+        const paintMat = new THREE.MeshPhysicalMaterial({
+            color: bodyColor,
+            roughness: 0.16,
+            metalness: 0.72,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.08
+        });
+
+        const roofMat = new THREE.MeshPhysicalMaterial({
+            color: roofColor,
+            roughness: 0.2,
+            metalness: 0.5,
+            clearcoat: 0.9
+        });
+
+        const glassMat = new THREE.MeshPhysicalMaterial({
+            color: 0x0b131e,
+            roughness: 0.08,
+            metalness: 0.9,
+            clearcoat: 1.0
+        });
+
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.75, 4.65), paintMat);
+        chassis.position.y = 0.62;
+        chassis.castShadow = true;
+        chassis.receiveShadow = true;
+        car.add(chassis);
+
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.62, 2.3), roofMat);
+        cabin.position.set(0, 1.24, -0.15);
+        cabin.castShadow = true;
+        car.add(cabin);
+
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.56, 2.34), glassMat);
+        windshield.position.set(0, 1.22, -0.15);
+        car.add(windshield);
+
+        // Wheels
+        const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
+        wheelGeo.rotateZ(Math.PI / 2);
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85 });
+        const wheelOffsets = [
+            [-1.08, 0.38, 1.45],
+            [1.08, 0.38, 1.45],
+            [-1.08, 0.38, -1.45],
+            [1.08, 0.38, -1.45]
+        ];
+        wheelOffsets.forEach(([wx, wy, wz]) => {
+            const w = new THREE.Mesh(wheelGeo, tireMat);
+            w.position.set(wx, wy, wz);
+            w.castShadow = true;
+            car.add(w);
+        });
+
+        // Emissive Headlights & Taillights
+        const headMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+        const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+        const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.08), headMat);
+        hlL.position.set(0.7, 0.68, 2.34);
+        const hlR = hlL.clone();
+        hlR.position.x = -0.7;
+
+        const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.08), tailMat);
+        tlL.position.set(0.7, 0.72, -2.34);
+        const tlR = tlL.clone();
+        tlR.position.x = -0.7;
+        car.add(hlL, hlR, tlL, tlR);
+
+        if (isPolice) {
+            const barRed = new THREE.Mesh(
+                new THREE.BoxGeometry(0.55, 0.14, 0.24),
+                new THREE.MeshBasicMaterial({ color: 0xff1122 })
+            );
+            barRed.position.set(-0.3, 1.62, -0.1);
+
+            const barBlue = new THREE.Mesh(
+                new THREE.BoxGeometry(0.55, 0.14, 0.24),
+                new THREE.MeshBasicMaterial({ color: 0x1166ff })
+            );
+            barBlue.position.set(0.3, 1.62, -0.1);
+            car.add(barRed, barBlue);
+
+            const redLight = new THREE.PointLight(0xff1122, 18, 16, 1.6);
+            redLight.position.set(x - 0.3, 1.9, z);
+            const blueLight = new THREE.PointLight(0x1166ff, 18, 16, 1.6);
+            blueLight.position.set(x + 0.3, 1.9, z);
+            this.scene.add(redLight, blueLight);
+            this.sirenLights.push({ redLight, blueLight, phase: 0 });
+        }
+
+        this.scene.add(car);
+        // Add circular collision approximation for fighter navigation
+        this.bounds.obstacles.push({ x, z, radius: 2.35, name: isPolice ? 'LSPD Cruiser' : 'Muscle Car' });
+    }
+
+    buildStreetProps() {
+        // Burning Trash Barrels at arena corners casting flickering fire light
+        const barrelCoords = [
+            [-13.5, 11.5],
+            [13.5, 12.0]
+        ];
+        const barrelMat = new THREE.MeshStandardMaterial({
+            color: 0x3b2f2f,
+            roughness: 0.75,
+            metalness: 0.6
+        });
+        const fireCoreMat = new THREE.MeshBasicMaterial({ color: 0xff6b00 });
+
+        barrelCoords.forEach(([bx, bz]) => {
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.15, 14), barrelMat);
+            barrel.position.set(bx, 0.575, bz);
+            barrel.castShadow = true;
+            this.scene.add(barrel);
+
+            const flame = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.75, 7), fireCoreMat);
+            flame.position.set(bx, 1.32, bz);
+            this.scene.add(flame);
+
+            const fireLight = new THREE.PointLight(0xff5500, 22, 13, 1.7);
+            fireLight.position.set(bx, 1.65, bz);
+            this.scene.add(fireLight);
+
+            this.fireLights.push({ light: fireLight, mesh: flame, baseIntensity: 22 });
+            this.bounds.obstacles.push({ x: bx, z: bz, radius: 0.65, isHazard: true });
+        });
+
+        // Initial street weapons waiting to be picked up
+        this.spawnWeaponPickup('bat', new THREE.Vector3(-4.5, 0, -3.5), 14);
+        this.spawnWeaponPickup('pipe', new THREE.Vector3(5.5, 0, 3.5), 14);
+        this.spawnWeaponPickup('knife', new THREE.Vector3(0, 0, -7.5), 12);
+    }
+
+    spawnWeaponPickup(type, position, durability = 12) {
+        const group = new THREE.Group();
+        group.position.set(position.x, 0.25, position.z);
+
+        // Glowing ground ring so player spots street weapons clearly
+        const ringColor = type === 'knife' ? 0xef4444 : (type === 'pipe' ? 0x38bdf8 : 0xf59e0b);
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.38, 0.48, 24),
+            new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = -0.22;
+        group.add(ring);
+
+        let weaponMesh;
+        if (type === 'bat') {
+            weaponMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.04, 0.02, 0.9, 10),
+                new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.4 })
+            );
+        } else if (type === 'pipe') {
+            weaponMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.028, 0.028, 0.85, 10),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.9 })
+            );
+        } else {
+            weaponMesh = new THREE.Mesh(
+                new THREE.ConeGeometry(0.035, 0.38, 4),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.15, metalness: 0.95 })
+            );
+        }
+        weaponMesh.rotation.z = Math.PI / 3;
+        group.add(weaponMesh);
+
+        this.scene.add(group);
+        this.groundPickups.push({
+            kind: 'weapon',
+            type,
+            durability,
+            position: group.position,
+            mesh: group
+        });
+    }
+
+    spawnCashOrHealthPickup(kind, position) {
+        const group = new THREE.Group();
+        group.position.set(position.x, 0.28, position.z);
+
+        if (kind === 'cash') {
+            const bill = new THREE.Mesh(
+                new THREE.BoxGeometry(0.36, 0.12, 0.2),
+                new THREE.MeshStandardMaterial({
+                    color: 0x22c55e,
+                    emissive: 0x14532d,
+                    roughness: 0.5
+                })
+            );
+            group.add(bill);
+        } else if (kind === 'health') {
+            const kit = new THREE.Mesh(
+                new THREE.BoxGeometry(0.38, 0.26, 0.28),
+                new THREE.MeshStandardMaterial({
+                    color: 0xef4444,
+                    emissive: 0x7f1d1d,
+                    roughness: 0.35
+                })
+            );
+            group.add(kit);
+        }
+
+        this.scene.add(group);
+        this.groundPickups.push({
+            kind,
+            position: group.position,
+            mesh: group
+        });
+    }
+
+    addBloodDecal(position) {
+        const mat = new THREE.MeshBasicMaterial({
+            map: this.textures.bloodDecal,
+            transparent: true,
+            opacity: 0.88,
+            depthWrite: false
+        });
+        const size = 0.85 + Math.random() * 0.75;
+        const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+        decal.rotation.x = -Math.PI / 2;
+        decal.rotation.z = Math.random() * Math.PI * 2;
+        decal.position.set(
+            position.x + (Math.random() - 0.5) * 0.4,
+            0.012 + this.bloodDecals.length * 0.0004,
+            position.z + (Math.random() - 0.5) * 0.4
+        );
+        this.scene.add(decal);
+        this.bloodDecals.push(decal);
+
+        if (this.bloodDecals.length > 55) {
+            const oldest = this.bloodDecals.shift();
+            this.scene.remove(oldest);
+        }
+    }
+
+    buildRain() {
+        const count = 900;
+        const geo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 38;
+            positions[i * 3 + 1] = Math.random() * 18;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 38;
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+            color: 0x93c5fd,
+            size: 0.09,
+            transparent: true,
+            opacity: 0.38
+        });
+        this.rainSystem = new THREE.Points(geo, mat);
+        this.scene.add(this.rainSystem);
+    }
+
+    update(dt, time) {
+        // Police siren alternation
+        for (const s of this.sirenLights) {
+            s.phase += dt * 9.5;
+            const redOn = Math.sin(s.phase) > 0;
+            s.redLight.intensity = redOn ? 28 : 2;
+            s.blueLight.intensity = redOn ? 2 : 28;
+        }
+
+        // Fire barrel flicker
+        for (const f of this.fireLights) {
+            const flicker = Math.sin(time * 19) * 4 + Math.cos(time * 31) * 3;
+            f.light.intensity = f.baseIntensity + flicker;
+            f.mesh.scale.y = 0.9 + Math.sin(time * 23) * 0.18;
+            f.mesh.rotation.y += dt * 4;
+        }
+
+        // Rotate ground pickups
+        for (const p of this.groundPickups) {
+            p.mesh.rotation.y += dt * 2.2;
+        }
+
+        // Rain drop animation
+        if (this.rainSystem && this.rainSystem.visible) {
+            const pos = this.rainSystem.geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                let y = pos.getY(i) - dt * 16.5;
+                if (y < 0) y = 18;
+                pos.setY(i, y);
+            }
+            pos.needsUpdate = true;
+        }
+    }
+}
