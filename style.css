@@ -103,7 +103,10 @@ body.cinematic-active #cinematic-bars .bar {
     background: #ff2a2a;
 }
 
-/* Sniper Scope Overlay */
+#scope-overlay.hidden {
+    display: none !important;
+}
+
 #scope-overlay {
     position: fixed;
     inset: 0;
@@ -127,7 +130,7 @@ body.cinematic-active #cinematic-bars .bar {
     height: min(80vw, 550px);
     border-radius: 50%;
     border: 3px solid rgba(255, 255, 255, 0.45);
-    box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.75), inset 0 0 45px rgba(0, 255, 255, 0.15);
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.85), inset 0 0 45px rgba(0, 255, 255, 0.15);
 }
 
 .scope-cross-h {
