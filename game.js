@@ -438,18 +438,52 @@ class GTAStreetBrawlerGame {
         const btnBlock = document.getElementById('btn-touch-block');
         const btnRage = document.getElementById('btn-touch-rage');
 
-        if (btnStrike) btnStrike.addEventListener('touchstart', (e) => { e.preventDefault(); this.triggerPlayerLightCombo(); });
-        if (btnKick) btnKick.addEventListener('touchstart', (e) => { e.preventDefault(); this.triggerPlayerHeavyAttack(); });
-        if (btnRage) btnRage.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggleTrevorRage(); });
+        const handleStrike = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            this.sound.init();
+            if (!this.isRunning) this.isRunning = true;
+            this.triggerPlayerLightCombo();
+        };
+
+        const handleKick = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            this.sound.init();
+            if (!this.isRunning) this.isRunning = true;
+            this.triggerPlayerHeavyAttack();
+        };
+
+        const handleRage = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            this.sound.init();
+            this.toggleTrevorRage();
+        };
+
+        if (btnStrike) {
+            btnStrike.addEventListener('touchstart', handleStrike, { passive: false });
+            btnStrike.addEventListener('click', handleStrike);
+        }
+        if (btnKick) {
+            btnKick.addEventListener('touchstart', handleKick, { passive: false });
+            btnKick.addEventListener('click', handleKick);
+        }
+        if (btnRage) {
+            btnRage.addEventListener('touchstart', handleRage, { passive: false });
+            btnRage.addEventListener('click', handleRage);
+        }
         if (btnBlock) {
-            btnBlock.addEventListener('touchstart', (e) => {
-                e.preventDefault();
+            const startBlock = (e) => {
+                if (e) { e.preventDefault(); e.stopPropagation(); }
+                this.sound.init();
                 if (this.player) { this.player.state = 'block'; this.player.stateTimer = 0; }
-            });
-            btnBlock.addEventListener('touchend', (e) => {
-                e.preventDefault();
+            };
+            const stopBlock = (e) => {
+                if (e) { e.preventDefault(); e.stopPropagation(); }
                 if (this.player && this.player.state === 'block') { this.player.state = 'idle'; }
-            });
+            };
+            btnBlock.addEventListener('touchstart', startBlock, { passive: false });
+            btnBlock.addEventListener('touchend', stopBlock, { passive: false });
+            btnBlock.addEventListener('mousedown', startBlock);
+            btnBlock.addEventListener('mouseup', stopBlock);
         }
     }
 
