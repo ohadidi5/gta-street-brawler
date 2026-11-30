@@ -7,18 +7,25 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        // Automatic Cache Killer for Mobile Browsers
-        // Forces Safari/Chrome on mobile to fetch fresh files every visit
-        if ('caches' in window) {
-            caches.keys().then(function(names) {
-                for (let name of names) caches.delete(name);
-            });
-        }
-        if (navigator.serviceWorker) {
-            navigator.serviceWorker.getRegistrations().then(function(registrations) {
-                for (let r of registrations) r.unregister();
-            });
-        }
+        // Universal Auto-Update & Cache Bypass
+        // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
+        (function() {
+            const BUILD_VERSION = "20261130_v7";
+            const urlParams = new URLSearchParams(window.location.search);
+            const currentVer = urlParams.get('v');
+
+            if (currentVer !== BUILD_VERSION) {
+                urlParams.set('v', BUILD_VERSION);
+                urlParams.set('_t', Date.now());
+                window.location.replace(window.location.pathname + '?' + urlParams.toString());
+                return;
+            }
+
+            // 2. Clear any browser storage/caches
+            if (window.caches) {
+                caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+            }
+        })();
     </script>
     <title>LOS SANTOS UNDERGROUND - GTA Realistic 3D Street Brawler</title>
     <link rel="stylesheet" href="style.css?v=6">
