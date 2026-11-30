@@ -721,22 +721,24 @@ export class Fighter {
             const atkType = this.currentAttack.type;
 
             if (atkType === 'jab') {
-                b['mixamorigSpine1'].rotation.y -= 0.55 * snap;
-                b['mixamorigLeftArm'].rotation.x -= 1.45 * snap;
-                b['mixamorigLeftForeArm'].rotation.x += 0.75 * snap;
+                b['mixamorigLeftArm'].rotation.x -= 1.85 * snap;
+                b['mixamorigLeftForeArm'].rotation.x += 1.15 * snap;
+                if (b['mixamorigSpine1']) b['mixamorigSpine1'].rotation.y -= 0.55 * snap;
             } else if (atkType === 'cross' || atkType === 'weapon_swing') {
-                b['mixamorigSpine1'].rotation.y += 0.75 * snap;
-                b['mixamorigRightArm'].rotation.x -= 1.55 * snap;
-                b['mixamorigRightForeArm'].rotation.x += 0.85 * snap;
+                b['mixamorigRightArm'].rotation.x -= 1.95 * snap;
+                b['mixamorigRightForeArm'].rotation.x += 1.25 * snap;
+                if (b['mixamorigSpine1']) b['mixamorigSpine1'].rotation.y += 0.75 * snap;
             } else if (atkType === 'uppercut' || atkType === 'grapple_throw') {
-                b['mixamorigSpine1'].rotation.x -= 0.35 * snap;
-                b['mixamorigSpine1'].rotation.y += 0.65 * snap;
-                b['mixamorigRightArm'].rotation.x -= 2.05 * snap;
-                b['mixamorigRightForeArm'].rotation.x -= 0.95 * snap;
+                b['mixamorigRightArm'].rotation.x -= 2.35 * snap;
+                b['mixamorigRightForeArm'].rotation.x -= 1.15 * snap;
+                if (b['mixamorigSpine1']) {
+                    b['mixamorigSpine1'].rotation.x -= 0.35 * snap;
+                    b['mixamorigSpine1'].rotation.y += 0.65 * snap;
+                }
             } else if (atkType === 'kick' && b['mixamorigRightUpLeg']) {
-                b['mixamorigSpine1'].rotation.x -= 0.32 * snap;
-                b['mixamorigRightUpLeg'].rotation.x -= 1.65 * snap;
-                if (b['mixamorigRightLeg']) b['mixamorigRightLeg'].rotation.x += 0.45 * snap;
+                b['mixamorigRightUpLeg'].rotation.x -= 1.85 * snap;
+                if (b['mixamorigRightLeg']) b['mixamorigRightLeg'].rotation.x += 0.65 * snap;
+                if (b['mixamorigSpine1']) b['mixamorigSpine1'].rotation.x -= 0.32 * snap;
             }
         }
     }
