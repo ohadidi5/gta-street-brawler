@@ -61,6 +61,126 @@ body.cinematic-active #cinematic-bars .bar {
     height: 7vh;
 }
 
+/* Crosshair Reticle in Center of Screen */
+#crosshair {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 10;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ch-dot {
+    width: 4px;
+    height: 4px;
+    background: #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 0 4px #000;
+}
+
+.ch-line {
+    position: absolute;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 2px #000;
+}
+
+.ch-top { top: 0; left: 15px; width: 2px; height: 8px; }
+.ch-bottom { bottom: 0; left: 15px; width: 2px; height: 8px; }
+.ch-left { top: 15px; left: 0; width: 8px; height: 2px; }
+.ch-right { top: 15px; right: 0; width: 8px; height: 2px; }
+
+#crosshair.on-target .ch-dot {
+    background: #ff2a2a;
+    box-shadow: 0 0 10px #ff2a2a;
+}
+#crosshair.on-target .ch-line {
+    background: #ff2a2a;
+}
+
+/* Sniper Scope Overlay */
+#scope-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease-out;
+}
+
+.scope-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, transparent 32%, rgba(0, 0, 0, 0.94) 70%, #000 100%);
+}
+
+.scope-lens {
+    position: relative;
+    width: min(80vw, 550px);
+    height: min(80vw, 550px);
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.75), inset 0 0 45px rgba(0, 255, 255, 0.15);
+}
+
+.scope-cross-h {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 1.5px;
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow: 0 0 3px #000;
+}
+
+.scope-cross-v {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 1.5px;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow: 0 0 3px #000;
+}
+
+.scope-circle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 50, 50, 0.65);
+}
+
+.scope-slowmo-tag {
+    position: absolute;
+    bottom: 22%;
+    font-family: 'Bebas Neue', 'Oswald', sans-serif;
+    font-size: 20px;
+    letter-spacing: 3px;
+    color: #38bdf8;
+    text-shadow: 0 0 12px rgba(56, 189, 248, 0.8), 0 2px 4px #000;
+    background: rgba(0,0,0,0.6);
+    padding: 3px 14px;
+    border-radius: 3px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    animation: slowmoPulse 1.2s infinite alternate;
+}
+
+@keyframes slowmoPulse {
+    from { opacity: 0.6; }
+    to { opacity: 1; }
+}
+
 /* Lock-on Reticle */
 #lock-reticle {
     position: fixed;
@@ -773,22 +893,23 @@ kbd {
 
     #action-buttons {
         position: absolute;
-        bottom: 35px;
-        right: 25px;
+        bottom: 30px;
+        right: 20px;
         display: flex;
+        gap: 14px;
         align-items: center;
         justify-content: center;
         pointer-events: auto;
     }
 
     .touch-btn {
-        width: 82px;
-        height: 82px;
+        width: 72px;
+        height: 72px;
         border-radius: 50%;
         background: radial-gradient(circle, rgba(230, 57, 70, 0.95) 0%, rgba(181, 23, 36, 0.98) 100%);
         border: 3px solid rgba(255, 255, 255, 0.6);
         color: #fff;
-        font-size: 38px;
+        font-size: 32px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -796,6 +917,17 @@ kbd {
         box-shadow: 0 6px 25px rgba(230, 57, 70, 0.65), 0 0 15px rgba(255, 183, 3, 0.4);
         user-select: none;
         -webkit-tap-highlight-color: transparent;
+    }
+
+    .aim-btn {
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.95) 0%, rgba(2, 132, 199, 0.98) 100%);
+        box-shadow: 0 6px 25px rgba(56, 189, 248, 0.65);
+    }
+
+    .aim-btn.active {
+        background: radial-gradient(circle, #f59e0b 0%, #d97706 100%);
+        box-shadow: 0 0 25px #f59e0b;
+        transform: scale(1.08);
     }
 
     .touch-btn:active {
