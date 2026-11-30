@@ -20,6 +20,44 @@ export class SoundEngine {
         }
     }
 
+    playGunshot() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Gunshot punchy low-end explosion
+        const osc = this.ctx.createOscillator();
+        const oscGain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + 0.22);
+        oscGain.gain.setValueAtTime(0.85, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+        osc.connect(oscGain);
+        oscGain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+
+        // High crack transient
+        const dur = 0.28;
+        const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * dur, this.ctx.sampleRate);
+        const chan = buf.getChannelData(0);
+        for (let i = 0; i < chan.length; i++) {
+            chan[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.04));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.value = 850;
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.65, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.ctx.destination);
+        noise.start(now);
+    }
+
     playWhoosh(pitch = 1.0) {
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
