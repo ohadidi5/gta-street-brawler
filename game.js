@@ -684,12 +684,12 @@ class GTAStreetBrawlerGame {
         }
     }
 
-    getCrosshairTarget() {
+    getCrosshairHitInfo() {
         // Cast exact ray from center red dot (0, 0 in NDC) against tight human body hitboxes
         this.aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
         const ray = this.aimRaycaster.ray;
 
-        let bestTarget = null;
+        let bestResult = null;
         let closestDist = Infinity;
 
         for (const enemy of this.enemies) {
@@ -698,13 +698,14 @@ class GTAStreetBrawlerGame {
 
             // Tight anatomically-sized spheres along the standing enemy body (head, chest, pelvis, legs)
             const bodyParts = [
-                { y: 1.56 * s, r: 0.24 * s }, // Head
-                { y: 1.18 * s, r: 0.32 * s }, // Chest / Shoulders
-                { y: 0.80 * s, r: 0.28 * s }, // Waist / Pelvis
-                { y: 0.42 * s, r: 0.26 * s }  // Legs
+                { isHead: true,  y: 1.56 * s, r: 0.24 * s }, // Head (2x Headshot)
+                { isHead: false, y: 1.18 * s, r: 0.32 * s }, // Chest / Shoulders
+                { isHead: false, y: 0.80 * s, r: 0.28 * s }, // Waist / Pelvis
+                { isHead: false, y: 0.42 * s, r: 0.26 * s }  // Legs
             ];
 
             let hitEnemy = false;
+            let hitHead = false;
             let hitDist = Infinity;
 
             for (const part of bodyParts) {
@@ -713,16 +714,22 @@ class GTAStreetBrawlerGame {
                 const distFromCam = ray.origin.distanceTo(pt);
                 if (distToRay <= part.r && distFromCam < 50) {
                     hitEnemy = true;
+                    if (part.isHead) hitHead = true;
                     if (distFromCam < hitDist) hitDist = distFromCam;
                 }
             }
 
             if (hitEnemy && hitDist < closestDist) {
                 closestDist = hitDist;
-                bestTarget = enemy;
+                bestResult = { enemy, isHead: hitHead };
             }
         }
-        return bestTarget;
+        return bestResult;
+    }
+
+    getCrosshairTarget() {
+        const info = this.getCrosshairHitInfo();
+        return info ? info.enemy : null;
     }
 
     triggerPlayerLightCombo() {
@@ -734,8 +741,10 @@ class GTAStreetBrawlerGame {
         }
 
         // Player must aim red dot directly onto enemy mesh to hit!
-        const crosshairTarget = this.getCrosshairTarget();
+        const hitInfo = this.getCrosshairHitInfo();
+        const crosshairTarget = hitInfo ? hitInfo.enemy : null;
         this.pendingGunTarget = crosshairTarget;
+        this.pendingGunHeadshot = hitInfo ? hitInfo.isHead : false;
 
         if (crosshairTarget) {
             this.lockedTarget = crosshairTarget;
@@ -1012,8 +1021,12 @@ class GTAStreetBrawlerGame {
                 const dot = attFwd.dot(dir);
                 if (!atk.isGun && dot < 0.20) continue; // Melee target must be inside forward strike cone
 
-                // Calculate damage & knockback
+                // Calculate damage & knockback (2x damage on accurate Headshot!)
                 let dmg = atk.damage * attacker.damageMult;
+                const isHeadshot = attacker.isPlayer && atk.isGun && this.pendingGunHeadshot;
+                if (isHeadshot) {
+                    dmg *= 2.0;
+                }
                 if (attacker.isPlayer && this.rageActive) {
                     dmg *= 1.65;
                 }
@@ -1098,10 +1111,12 @@ class GTAStreetBrawlerGame {
                         this.rageCharge = Math.min(100, this.rageCharge + (atk.isHeavy ? 10 : 6));
                     }
 
-                    const label = res.killed
-                        ? `KO! -${res.damageDealt}`
-                        : (atk.isHeavy ? `${atk.name}! -${res.damageDealt}` : `-${res.damageDealt}`);
-                    this.spawnFloatingMarker(target.position, label, atk.isHeavy || res.killed ? 'crit' : '');
+                    const label = isHeadshot
+                        ? (res.killed ? `HEADSHOT KO! x2 -${res.damageDealt}` : `HEADSHOT! x2 -${res.damageDealt}`)
+                        : (res.killed
+                            ? `KO! -${res.damageDealt}`
+                            : (atk.isHeavy ? `${atk.name}! -${res.damageDealt}` : `-${res.damageDealt}`));
+                    this.spawnFloatingMarker(target.position, label, (isHeadshot || atk.isHeavy || res.killed) ? 'crit' : '');
 
                     if (res.killed) {
                         this.onEnemyKilled(target);
