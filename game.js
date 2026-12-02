@@ -2,6 +2,49 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const UnityHDRPGradeShader = {
+    uniforms: {
+        tDiffuse: { value: null },
+        aberration: { value: 0.0011 },
+        vignette: { value: 0.34 }
+    },
+    vertexShader: `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float aberration;
+        uniform float vignette;
+        varying vec2 vUv;
+        void main() {
+            vec2 dir = vUv - vec2(0.5);
+            float dist = length(dir);
+            vec2 offset = dir * aberration;
+
+            float r = texture2D(tDiffuse, vUv + offset).r;
+            float g = texture2D(tDiffuse, vUv).g;
+            float b = texture2D(tDiffuse, vUv - offset).b;
+            vec3 col = vec3(r, g, b);
+
+            // Unity HDRP / Blender Filmic Night Contrast & Cool-Shadow / Warm-Highlight Split Tone
+            col = clamp((col - 0.5) * 1.10 + 0.5, 0.0, 1.0);
+            float luma = dot(col, vec3(0.299, 0.587, 0.114));
+            vec3 shadowTint = vec3(0.92, 0.96, 1.08);
+            vec3 highTint = vec3(1.06, 1.01, 0.95);
+            col *= mix(shadowTint, highTint, smoothstep(0.15, 0.85, luma));
+
+            // Cinematic Vignette
+            col *= 1.0 - smoothstep(0.38, 0.92, dist) * vignette;
+            gl_FragColor = vec4(col, 1.0);
+        }
+    `
+};
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js';
@@ -39,11 +82,14 @@ class GTAStreetBrawlerGame {
 
         this.bloomPass = new UnrealBloomPass(
             new THREE.Vector2(window.innerWidth, window.innerHeight),
-            0.48, // strength
-            0.35, // radius
-            0.78  // threshold
+            0.52, // strength
+            0.40, // radius
+            0.76  // threshold
         );
         this.composer.addPass(this.bloomPass);
+
+        this.hdrpPass = new ShaderPass(UnityHDRPGradeShader);
+        this.composer.addPass(this.hdrpPass);
 
         // Generate High-Resolution PBR Textures & HDR-style Night Environment Map
         this.envMap = ProceduralTextures.createEnvMap(this.renderer);
@@ -1559,7 +1605,10 @@ class GTAStreetBrawlerGame {
         if (this.hitStopTimer > 0) {
             this.hitStopTimer -= rawDt;
             this.updateCamera(rawDt * 0.25);
-            this.composer.render();
+            if (this.hdrpPass && this.hdrpPass.uniforms) {
+            this.hdrpPass.uniforms.aberration.value = this.isAimingScope ? 0.0028 : 0.0011;
+        }
+        this.composer.render();
             return;
         }
 
@@ -1632,6 +1681,9 @@ class GTAStreetBrawlerGame {
         this.updateParticles(dt);
         this.updateCamera(rawDt);
         this.updateHUD();
+        if (this.hdrpPass && this.hdrpPass.uniforms) {
+            this.hdrpPass.uniforms.aberration.value = this.isAimingScope ? 0.0028 : 0.0011;
+        }
         this.composer.render();
     }
 }
