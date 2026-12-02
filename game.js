@@ -128,9 +128,9 @@ class GTAStreetBrawlerGame {
         this.wallHp = 300;
         this.wave = 1;
         this.kills = 0;
-        this.cash = 0; // Coins
+        this.cash = parseInt(localStorage.getItem('gta_brawler_coins') || '0', 10) || 0;
         this.isShopOpen = false;
-        this.hasBouncingHit = false;
+        this.hasBouncingHit = localStorage.getItem('gta_brawler_bounce') === 'true';
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -465,6 +465,8 @@ class GTAStreetBrawlerGame {
 
         // Shop UI Buttons
         const openShopBtn = document.getElementById('btn-open-shop');
+        const startShopBtn = document.getElementById('btn-start-shop');
+        const gameoverShopBtn = document.getElementById('btn-gameover-shop');
         const closeShopBtn = document.getElementById('btn-close-shop');
         const buyBounceBtn = document.getElementById('btn-buy-bounce');
 
@@ -481,15 +483,21 @@ class GTAStreetBrawlerGame {
             if (!this.hasBouncingHit && this.cash >= 150) {
                 this.cash -= 150;
                 this.hasBouncingHit = true;
+                try {
+                    localStorage.setItem('gta_brawler_coins', String(this.cash));
+                    localStorage.setItem('gta_brawler_bounce', 'true');
+                } catch (_) {}
                 this.sound.playBlock(true);
                 this.updateShopUI();
                 this.updateHUD();
             }
         };
 
-        if (openShopBtn) {
-            openShopBtn.addEventListener('click', handleOpenShop);
-            openShopBtn.addEventListener('touchstart', handleOpenShop, { passive: false });
+        for (const btn of [openShopBtn, startShopBtn, gameoverShopBtn]) {
+            if (btn) {
+                btn.addEventListener('click', handleOpenShop);
+                btn.addEventListener('touchstart', handleOpenShop, { passive: false });
+            }
         }
         if (closeShopBtn) {
             closeShopBtn.addEventListener('click', handleCloseShop);
@@ -1243,6 +1251,7 @@ class GTAStreetBrawlerGame {
     onEnemyKilled(enemy) {
         this.kills++;
         this.cash += 5; // 5 coins per enemy kill
+        try { localStorage.setItem('gta_brawler_coins', String(this.cash)); } catch (_) {}
         this.spawnFloatingMarker(enemy.position, '+5 🪙', 'counter');
 
         // Move to corpses array so ragdoll stays on the asphalt for realism
@@ -1253,9 +1262,20 @@ class GTAStreetBrawlerGame {
         }
     }
 
+    canOpenShop() {
+        // Shop can ONLY be opened before battle (!isRunning), after battle (isGameOver), or between waves (no living bots)
+        if (!this.isRunning || this.isGameOver) return true;
+        const aliveCount = this.enemies.filter(e => e && e.state !== 'dead').length;
+        return aliveCount === 0;
+    }
+
     toggleShop(forceState) {
-        if (!this.isRunning || this.isGameOver) return;
-        this.isShopOpen = typeof forceState === 'boolean' ? forceState : !this.isShopOpen;
+        const wantOpen = typeof forceState === 'boolean' ? forceState : !this.isShopOpen;
+        if (wantOpen && !this.canOpenShop()) {
+            this.spawnFloatingMarker(this.player.position, '🔒 חנות זמינה רק לפני או אחרי הקרב!', '');
+            return;
+        }
+        this.isShopOpen = wantOpen;
         const overlay = document.getElementById('shop-overlay');
         if (this.isShopOpen) {
             if (document.pointerLockElement) document.exitPointerLock();
@@ -1342,7 +1362,7 @@ class GTAStreetBrawlerGame {
         document.getElementById('final-wave').textContent = this.wave;
         document.getElementById('final-kills').textContent = this.kills;
         document.getElementById('final-combo').textContent = `x${this.maxCombo}`;
-        document.getElementById('final-cash').textContent = `$${this.cash}`;
+        document.getElementById('final-cash').textContent = `🪙 ${this.cash}`;
         document.getElementById('wasted-overlay').classList.remove('hidden');
     }
 
@@ -1350,7 +1370,7 @@ class GTAStreetBrawlerGame {
         this.isGameOver = false;
         this.isAimingScope = false;
         this.isShopOpen = false;
-        this.hasBouncingHit = false;
+        document.getElementById('shop-overlay')?.classList.add('hidden');
         this.wallHp = this.wallMaxHp;
         this.world.resetDefenseWall();
         this.camYaw = 0;
@@ -1364,7 +1384,6 @@ class GTAStreetBrawlerGame {
         this.rageCharge = 35;
         this.wave = 1;
         this.kills = 0;
-        this.cash = 0;
         this.combo = 0;
         this.maxCombo = 0;
 
@@ -1648,6 +1667,13 @@ class GTAStreetBrawlerGame {
         document.getElementById('cash-value').textContent = this.cash.toLocaleString();
         document.getElementById('wave-number').textContent = this.wave;
         document.getElementById('kills-number').textContent = this.kills;
+
+        const openShopBtn = document.getElementById('btn-open-shop');
+        if (openShopBtn) {
+            const allowed = this.canOpenShop();
+            openShopBtn.disabled = !allowed;
+            openShopBtn.textContent = allowed ? '🛒 חנות (B)' : '🔒 חנות (אחרי הקרב)';
+        }
 
         // Combo Banner
         const comboBanner = document.getElementById('combo-banner');
