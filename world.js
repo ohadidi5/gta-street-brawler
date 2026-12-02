@@ -643,13 +643,19 @@ export class LosSantosWorld {
     }
 
     addBloodDecal(position) {
-        const mat = new THREE.MeshBasicMaterial({
+        // Blender-grade wet glossy blood pool reflecting streetlights & neon signs
+        const mat = new THREE.MeshPhysicalMaterial({
             map: this.textures.bloodDecal,
             transparent: true,
-            opacity: 0.88,
+            opacity: 0.92,
+            roughness: 0.05,
+            metalness: 0.04,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04,
+            envMapIntensity: 1.85,
             depthWrite: false
         });
-        const size = 0.85 + Math.random() * 0.75;
+        const size = 1.05 + Math.random() * 0.85;
         const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
         decal.rotation.x = -Math.PI / 2;
         decal.rotation.z = Math.random() * Math.PI * 2;
