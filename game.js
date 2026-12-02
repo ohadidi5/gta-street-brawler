@@ -1220,6 +1220,7 @@ class GTAStreetBrawlerGame {
 
     spawnFloatingMarker(worldPos, text, styleClass = '') {
         const container = document.getElementById('floating-markers');
+        if (!container) return;
         const proj = worldPos.clone().add(new THREE.Vector3(0, 1.85, 0)).project(this.camera);
         if (proj.z > 1) return;
 
