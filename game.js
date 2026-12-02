@@ -73,7 +73,9 @@ class GTAStreetBrawlerGame {
         this.isAimingScope = false; // Sniper / Slow-mo aim mode
         this.aimRaycaster = new THREE.Raycaster();
 
-        // Wave & Score Stats
+        // Wave, Wall Defense & Score Stats
+        this.wallMaxHp = 300;
+        this.wallHp = 300;
         this.wave = 1;
         this.kills = 0;
         this.cash = 0;
@@ -126,9 +128,10 @@ class GTAStreetBrawlerGame {
         }
         this.player = new Fighter(this.scene, {
             isPlayer: true,
-            name: 'FRANKLIN / STREET KING',
+            name: 'FRANKLIN / WALL SNIPER',
             x: 0,
-            z: 5,
+            y: 3.2,
+            z: 11.0,
             rotY: Math.PI,
             maxHp: 150,
             maxStamina: 100,
@@ -166,7 +169,7 @@ class GTAStreetBrawlerGame {
         const totalBots = Math.min(10, 2 + waveNum);
         const spawnPoints = [
             [-13, -13], [13, -13], [0, -15],
-            [-14, 2], [14, 2], [-10, 13], [10, 13]
+            [-14, -4], [14, -4], [-7, -9], [7, -9]
         ];
 
         for (let i = 0; i < totalBots; i++) {
@@ -176,6 +179,7 @@ class GTAStreetBrawlerGame {
 
             const botConfig = this.createBotArchetype(waveNum, i, jitterX, jitterZ);
             const enemy = new Fighter(this.scene, botConfig, this.textures.clothNormal);
+            enemy.wallSlotX = ((i + 0.5) / totalBots - 0.5) * 11.0 + (Math.random() - 0.5) * 1.2;
             this.enemies.push(enemy);
         }
 
@@ -829,84 +833,59 @@ class GTAStreetBrawlerGame {
     }
 
     updateEnemiesAI(dt) {
-        const p = this.player;
-        if (!p) return;
+        if (!this.player) return;
 
-        // Count how many bots are actively engaging in close melee range to coordinate flanking
-        let closeAttackers = 0;
+        const wallAttackZ = 9.05;
 
         for (const bot of this.enemies) {
             if (bot.state === 'dead') continue;
 
-            const toPlayer = new THREE.Vector3().subVectors(p.position, bot.position);
-            toPlayer.y = 0;
-            const dist = toPlayer.length();
-            const dir = dist > 0.001 ? toPlayer.clone().divideScalar(dist) : new THREE.Vector3(0, 0, 1);
+            const slotX = THREE.MathUtils.clamp(bot.wallSlotX ?? 0, -6.2, 6.2);
+            const targetPos = new THREE.Vector3(slotX, 0, wallAttackZ);
+            const toWall = new THREE.Vector3().subVectors(targetPos, bot.position);
+            toWall.y = 0;
+            const distToSpot = toWall.length();
+            const dir = distToSpot > 0.001 ? toWall.clone().divideScalar(distToSpot) : new THREE.Vector3(0, 0, 1);
 
-            // Always face player when upright
-            if (bot.state === 'idle' || bot.state === 'move' || bot.state === 'block') {
-                bot.targetRotationY = Math.atan2(dir.x, dir.z);
+            const atWall = bot.position.z >= 8.65 && Math.abs(bot.position.x) <= 6.8;
+
+            // Face wall (+Z) when attacking wall, or face movement target while charging
+            if (bot.state === 'idle' || bot.state === 'move') {
+                bot.targetRotationY = atWall ? 0 : Math.atan2(dir.x, dir.z);
             }
 
             bot.aiDecisionTimer -= dt;
             if (bot.aiDecisionTimer <= 0) {
                 bot.aiDecisionTimer = 0.35 + Math.random() * 0.45;
-                if (Math.random() < 0.35) bot.strafeSign *= -1;
-
-                // Smart reaction if player is swinging at this bot
-                if (dist < 2.5 && p.state === 'attack' && Math.random() < 0.32) {
-                    bot.state = 'block';
-                    bot.stateTimer = 0;
-                    continue;
-                } else if (bot.state === 'block') {
-                    bot.state = 'idle';
-                }
             }
 
             if (bot.state !== 'idle' && bot.state !== 'move') continue;
 
-            const attackRange = bot.weapon ? 2.05 : 1.68;
-
-            if (dist <= attackRange) {
-                // In strike range!
-                if (bot.aiDecisionTimer <= 0.15) {
-                    bot.aiDecisionTimer = 0.55 + Math.random() * 0.5;
+            if (atWall) {
+                // In range of the defense wall — attack the wall!
+                if (bot.aiDecisionTimer <= 0.18) {
+                    bot.aiDecisionTimer = 0.72 + Math.random() * 0.55;
                     if (bot.weapon) {
                         bot.startAttack('weapon_swing');
                         this.sound.playWhoosh(0.88);
                     } else {
                         const r = Math.random();
-                        if (r < 0.42) {
+                        if (r < 0.45) {
                             bot.startAttack('jab');
                             this.sound.playWhoosh(1.0);
-                        } else if (r < 0.76) {
+                        } else if (r < 0.80) {
                             bot.startAttack('cross');
                             this.sound.playWhoosh(0.95);
-                        } else if (r < 0.90) {
-                            bot.startAttack('uppercut');
-                            this.sound.playWhoosh(0.85);
                         } else {
                             bot.startAttack('kick');
                             this.sound.playWhoosh(0.75);
                         }
                     }
                 } else {
-                    // Micro-footwork while in pocket
-                    const perp = new THREE.Vector3(-dir.z * bot.strafeSign, 0, dir.x * bot.strafeSign);
-                    bot.velocity.x = perp.x * bot.speed * 0.45;
-                    bot.velocity.z = perp.z * bot.speed * 0.45;
-                    bot.state = 'move';
+                    bot.state = 'idle';
                 }
-            } else if (dist < 4.5 && closeAttackers >= 2 && bot.archetype !== 'rusher') {
-                // Circle flank like GTA V street brawlers while 2 teammates press player
-                const perp = new THREE.Vector3(-dir.z * bot.strafeSign, 0, dir.x * bot.strafeSign);
-                const blend = dir.clone().multiplyScalar(0.35).addScaledVector(perp, 0.85).normalize();
-                bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, blend.x * bot.speed * 0.78, dt * 8);
-                bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, blend.z * bot.speed * 0.78, dt * 8);
-                bot.state = 'move';
             } else {
-                // Close distance aggressively
-                if (dist < 3.4) closeAttackers++;
+                // Charge across the street toward the defense wall
                 bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, dir.x * bot.speed, dt * 9);
                 bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, dir.z * bot.speed, dt * 9);
                 bot.state = 'move';
@@ -949,7 +928,18 @@ class GTAStreetBrawlerGame {
 
             const potentialTargets = attacker.isPlayer
                 ? this.enemies
-                : [this.player];
+                : [];
+
+            // Enemy bots at the defense wall strike the wall itself instead of the player
+            if (!attacker.isPlayer) {
+                if (attacker.position.z >= 8.2 && Math.abs(attacker.position.x) <= 7.0) {
+                    const wallDmg = atk.damage * attacker.damageMult * 0.65;
+                    const hitPos = attacker.getAttackWorldOrigin();
+                    hitPos.z = Math.max(hitPos.z, 9.65);
+                    this.damageWall(wallDmg, hitPos);
+                }
+                continue;
+            }
 
             let connectedAny = false;
 
@@ -1130,7 +1120,29 @@ class GTAStreetBrawlerGame {
         }
     }
 
-    triggerPlayerWasted() {
+    damageWall(amount, hitOrigin) {
+        if (this.isGameOver) return;
+
+        this.wallHp = Math.max(0, this.wallHp - amount);
+        this.world.updateWallDamageVisual(this.wallHp / this.wallMaxHp);
+        this.sound.playBlock(false);
+        this.spawnSparks(hitOrigin, 10, 0xd97706);
+        this.camShake = Math.min(0.28, this.camShake + 0.08);
+        this.spawnFloatingMarker(hitOrigin, `-${Math.round(amount)} WALL`, 'crit');
+
+        if (this.wallHp <= 0) {
+            this.world.collapseDefenseWall();
+            this.spawnSparks(new THREE.Vector3(0, 2.5, 10.0), 45, 0xff5500);
+            this.camShake = 0.65;
+            if (this.player) {
+                this.player.hp = 0;
+                this.player.enterRagdollDeath(new THREE.Vector3(0, 2.0, -3.5));
+            }
+            this.triggerPlayerWasted('החומה נהרסה ונפלת בקרב!');
+        }
+    }
+
+    triggerPlayerWasted(subMsg) {
         if (this.isGameOver) return;
         this.isGameOver = true;
         if (this.isAimingScope) {
@@ -1143,6 +1155,9 @@ class GTAStreetBrawlerGame {
             document.exitPointerLock();
         }
 
+        const subEl = document.getElementById('wasted-sub');
+        if (subEl && subMsg) subEl.textContent = subMsg;
+
         document.getElementById('damage-overlay').style.opacity = '0.95';
         document.getElementById('final-wave').textContent = this.wave;
         document.getElementById('final-kills').textContent = this.kills;
@@ -1154,6 +1169,9 @@ class GTAStreetBrawlerGame {
     restartGame() {
         this.isGameOver = false;
         this.isAimingScope = false;
+        this.wallHp = this.wallMaxHp;
+        this.world.resetDefenseWall();
+        this.camYaw = 0;
         const scopeEl = document.getElementById('scope-overlay');
         if (scopeEl) {
             scopeEl.classList.add('hidden');
@@ -1390,8 +1408,8 @@ class GTAStreetBrawlerGame {
     updateHUD() {
         if (!this.player) return;
 
-        // Health, Stamina, Special Rage bars
-        const hpPct = Math.max(0, (this.player.hp / this.player.maxHp) * 100);
+        // Wall Integrity (Health), Stamina, Special Rage bars
+        const hpPct = Math.max(0, (this.wallHp / this.wallMaxHp) * 100);
         const hpFill = document.getElementById('hp-fill');
         hpFill.style.width = `${hpPct}%`;
         if (hpPct < 30) hpFill.classList.add('low-hp');
@@ -1574,8 +1592,8 @@ class GTAStreetBrawlerGame {
                 if (this.comboTimer <= 0) this.combo = 0;
             }
 
-            // Update player, active enemies, and ragdoll corpses
-            this.player.update(dt, this.world.bounds);
+            // Update player on defense wall (or falling to street if game over), active enemies, and ragdoll corpses
+            this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds);
 
             let aliveEnemies = 0;
             for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -1598,15 +1616,16 @@ class GTAStreetBrawlerGame {
                 this.waveTransitionTimer += rawDt;
                 if (this.waveTransitionTimer > 2.0) {
                     this.waveTransitionTimer = 0;
-                    // Heal player slightly between waves
-                    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 30);
+                    // Repair defense wall slightly between waves
+                    this.wallHp = Math.min(this.wallMaxHp, this.wallHp + 45);
+                    this.world.updateWallDamageVisual(this.wallHp / this.wallMaxHp);
                     this.spawnWave(this.wave + 1);
                 }
             }
         } else {
-            // Orbit cinematic preview camera around street fighter while on start screen
+            // Orbit cinematic preview camera around street fighter on the wall while on start screen
             this.camYaw += rawDt * 0.25;
-            this.player.update(dt, this.world.bounds);
+            this.player.update(dt, this.world.wallBounds);
             for (const e of this.enemies) e.update(dt * 0.2, this.world.bounds);
         }
 
