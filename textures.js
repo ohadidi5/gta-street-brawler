@@ -187,7 +187,7 @@ export class ProceduralTextures {
     }
 
     static createBrickWallPBR() {
-        const size = 512;
+        const size = 1024;
         const diff = document.createElement('canvas');
         diff.width = diff.height = size;
         const ctx = diff.getContext('2d');
@@ -196,14 +196,21 @@ export class ProceduralTextures {
         norm.width = norm.height = size;
         const nCtx = norm.getContext('2d');
 
-        ctx.fillStyle = '#24201e';
+        const emis = document.createElement('canvas');
+        emis.width = emis.height = size;
+        const eCtx = emis.getContext('2d');
+
+        ctx.fillStyle = '#2b2624';
         ctx.fillRect(0, 0, size, size);
 
         nCtx.fillStyle = 'rgb(128,128,255)';
         nCtx.fillRect(0, 0, size, size);
 
-        const rows = 16;
-        const cols = 8;
+        eCtx.fillStyle = '#000000';
+        eCtx.fillRect(0, 0, size, size);
+
+        const rows = 32;
+        const cols = 16;
         const bh = size / rows;
         const bw = size / cols;
 
@@ -212,37 +219,76 @@ export class ProceduralTextures {
             for (let c = -1; c <= cols; c++) {
                 const x = c * bw + offset;
                 const y = r * bh;
-                const shade = 55 + Math.floor(Math.random() * 35);
-                const redTint = shade + 24 + Math.floor(Math.random() * 20);
-                ctx.fillStyle = `rgb(${redTint}, ${shade}, ${shade - 8})`;
+                const shade = 48 + Math.floor(Math.random() * 38);
+                const redTint = shade + 22 + Math.floor(Math.random() * 18);
+                ctx.fillStyle = `rgb(${redTint}, ${shade}, ${shade - 6})`;
                 ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
 
-                // Brick bevel in normal map
                 nCtx.fillStyle = 'rgb(128, 175, 255)';
-                nCtx.fillRect(x + 2, y + 2, bw - 4, 3);
+                nCtx.fillRect(x + 2, y + 2, bw - 4, 2);
                 nCtx.fillStyle = 'rgb(128, 80, 255)';
-                nCtx.fillRect(x + 2, y + bh - 5, bw - 4, 3);
+                nCtx.fillRect(x + 2, y + bh - 4, bw - 4, 2);
+            }
+        }
+
+        // Concrete horizontal ledges
+        ctx.fillStyle = '#3b3c40';
+        ctx.fillRect(0, size * 0.48, size, 18);
+        ctx.fillRect(0, size * 0.96, size, 24);
+
+        // Realistic illuminated & dark Los Santos apartment/warehouse windows
+        for (let wy = 90; wy < size - 160; wy += 240) {
+            for (let wx = 60; wx < size - 80; wx += 180) {
+                // Concrete frame
+                ctx.fillStyle = '#1e2024';
+                ctx.fillRect(wx - 8, wy - 8, 96, 136);
+                nCtx.fillStyle = 'rgb(128, 128, 255)';
+                nCtx.fillRect(wx - 8, wy - 8, 96, 136);
+
+                const lit = Math.random() < 0.55;
+                if (lit) {
+                    const warm = Math.random() < 0.72;
+                    ctx.fillStyle = warm ? '#fde68a' : '#7dd3fc';
+                    ctx.fillRect(wx, wy, 80, 120);
+                    eCtx.fillStyle = warm ? '#fbbf24' : '#38bdf8';
+                    eCtx.fillRect(wx, wy, 80, 120);
+                } else {
+                    ctx.fillStyle = '#0c121e';
+                    ctx.fillRect(wx, wy, 80, 120);
+                }
+                // Window mullions
+                ctx.fillStyle = '#18181b';
+                ctx.fillRect(wx + 37, wy, 6, 120);
+                ctx.fillRect(wx, wy + 57, 80, 6);
+                eCtx.fillStyle = '#000000';
+                eCtx.fillRect(wx + 37, wy, 6, 120);
+                eCtx.fillRect(wx, wy + 57, 80, 6);
             }
         }
 
         // Dirty urban grime gradient at the bottom
         const grad = ctx.createLinearGradient(0, 0, 0, size);
-        grad.addColorStop(0, 'rgba(0,0,0,0.25)');
-        grad.addColorStop(0.7, 'rgba(0,0,0,0.05)');
-        grad.addColorStop(1, 'rgba(10,14,12,0.55)');
+        grad.addColorStop(0, 'rgba(0,0,0,0.35)');
+        grad.addColorStop(0.65, 'rgba(0,0,0,0.06)');
+        grad.addColorStop(1, 'rgba(8,10,12,0.70)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, size, size);
 
         const map = new THREE.CanvasTexture(diff);
         map.wrapS = map.wrapT = THREE.RepeatWrapping;
-        map.repeat.set(4, 2);
+        map.repeat.set(3, 1.5);
         map.colorSpace = THREE.SRGBColorSpace;
 
         const normalMap = new THREE.CanvasTexture(norm);
         normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
-        normalMap.repeat.set(4, 2);
+        normalMap.repeat.set(3, 1.5);
 
-        return { map, normalMap };
+        const emissiveMap = new THREE.CanvasTexture(emis);
+        emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+        emissiveMap.repeat.set(3, 1.5);
+        emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+        return { map, normalMap, emissiveMap };
     }
 
     static createBloodDecalTexture() {
