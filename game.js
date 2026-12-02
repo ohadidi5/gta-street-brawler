@@ -631,35 +631,44 @@ class GTAStreetBrawlerGame {
     }
 
     getCrosshairTarget() {
-        // Cast exact ray from center red dot (0, 0 in NDC) directly against visible enemy 3D meshes
+        // Cast exact ray from center red dot (0, 0 in NDC) against tight human body hitboxes
         this.aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+        const ray = this.aimRaycaster.ray;
 
-        const targetMeshes = [];
-        const meshToEnemy = new Map();
+        let bestTarget = null;
+        let closestDist = Infinity;
 
         for (const enemy of this.enemies) {
-            if (!enemy || enemy.state === 'dead' || !enemy.root) continue;
-            enemy.root.traverse((obj) => {
-                if (obj.isMesh) {
-                    let vis = true;
-                    let p = obj;
-                    while (p) {
-                        if (!p.visible) { vis = false; break; }
-                        p = p.parent;
-                    }
-                    if (vis) {
-                        targetMeshes.push(obj);
-                        meshToEnemy.set(obj, enemy);
-                    }
+            if (!enemy || enemy.state === 'dead') continue;
+            const s = enemy.scale || 1.0;
+
+            // Tight anatomically-sized spheres along the standing enemy body (head, chest, pelvis, legs)
+            const bodyParts = [
+                { y: 1.56 * s, r: 0.24 * s }, // Head
+                { y: 1.18 * s, r: 0.32 * s }, // Chest / Shoulders
+                { y: 0.80 * s, r: 0.28 * s }, // Waist / Pelvis
+                { y: 0.42 * s, r: 0.26 * s }  // Legs
+            ];
+
+            let hitEnemy = false;
+            let hitDist = Infinity;
+
+            for (const part of bodyParts) {
+                const pt = new THREE.Vector3(enemy.position.x, enemy.position.y + part.y, enemy.position.z);
+                const distToRay = ray.distanceToPoint(pt);
+                const distFromCam = ray.origin.distanceTo(pt);
+                if (distToRay <= part.r && distFromCam < 50) {
+                    hitEnemy = true;
+                    if (distFromCam < hitDist) hitDist = distFromCam;
                 }
-            });
+            }
+
+            if (hitEnemy && hitDist < closestDist) {
+                closestDist = hitDist;
+                bestTarget = enemy;
+            }
         }
-
-        if (targetMeshes.length === 0) return null;
-        const hits = this.aimRaycaster.intersectObjects(targetMeshes, false);
-        if (hits.length === 0) return null;
-
-        return meshToEnemy.get(hits[0].object) || null;
+        return bestTarget;
     }
 
     triggerPlayerLightCombo() {
@@ -961,7 +970,7 @@ class GTAStreetBrawlerGame {
 
                 const dir = dist > 0.001 ? toTarget.clone().divideScalar(dist) : attFwd.clone();
                 const dot = attFwd.dot(dir);
-                if (dot < 0.20) continue; // Target must be inside forward strike cone
+                if (!atk.isGun && dot < 0.20) continue; // Melee target must be inside forward strike cone
 
                 // Calculate damage & knockback
                 let dmg = atk.damage * attacker.damageMult;
