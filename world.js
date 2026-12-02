@@ -642,32 +642,39 @@ export class LosSantosWorld {
         });
     }
 
-    addBloodDecal(position) {
-        // Blender-grade wet glossy blood pool reflecting streetlights & neon signs
+    addBloodDecal(position, scaleMult = 1.0) {
+        // Blender-grade wet glossy blood pool with procedural bump meniscus & fluid spreading
+        const bloodTex = this.textures.bloodDecal;
         const mat = new THREE.MeshPhysicalMaterial({
-            map: this.textures.bloodDecal,
+            map: bloodTex.map || bloodTex,
+            normalMap: bloodTex.normalMap || null,
+            normalScale: new THREE.Vector2(0.85, 0.85),
             transparent: true,
-            opacity: 0.92,
-            roughness: 0.05,
-            metalness: 0.04,
+            opacity: 0.94,
+            roughness: 0.04,
+            metalness: 0.05,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
-            envMapIntensity: 1.85,
+            clearcoatRoughness: 0.03,
+            envMapIntensity: 2.0,
             depthWrite: false
         });
-        const size = 1.05 + Math.random() * 0.85;
-        const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+        const targetSize = (0.95 + Math.random() * 0.65) * scaleMult;
+        const decal = new THREE.Mesh(new THREE.PlaneGeometry(targetSize, targetSize), mat);
         decal.rotation.x = -Math.PI / 2;
         decal.rotation.z = Math.random() * Math.PI * 2;
         decal.position.set(
-            position.x + (Math.random() - 0.5) * 0.4,
+            position.x + (Math.random() - 0.5) * 0.18,
             0.012 + this.bloodDecals.length * 0.0004,
-            position.z + (Math.random() - 0.5) * 0.4
+            position.z + (Math.random() - 0.5) * 0.18
         );
+        // Start small and spread organically on the wet asphalt
+        decal.scale.setScalar(0.18);
+        decal.userData.targetScale = 1.0;
+
         this.scene.add(decal);
         this.bloodDecals.push(decal);
 
-        if (this.bloodDecals.length > 55) {
+        if (this.bloodDecals.length > 65) {
             const oldest = this.bloodDecals.shift();
             this.scene.remove(oldest);
         }
@@ -713,6 +720,14 @@ export class LosSantosWorld {
         // Rotate ground pickups
         for (const p of this.groundPickups) {
             p.mesh.rotation.y += dt * 2.2;
+        }
+
+        // Smoothly expand fresh blood pools on wet asphalt
+        for (const decal of this.bloodDecals) {
+            if (decal.scale.x < (decal.userData.targetScale || 1.0)) {
+                const next = Math.min(decal.userData.targetScale || 1.0, decal.scale.x + dt * 1.9);
+                decal.scale.setScalar(next);
+            }
         }
 
         // Rain drop animation
