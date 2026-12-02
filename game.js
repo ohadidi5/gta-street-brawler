@@ -3,12 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const UnityHDRPGradeShader = {
     uniforms: {
         tDiffuse: { value: null },
-        aberration: { value: 0.0011 },
-        vignette: { value: 0.34 }
+        aberration: { value: 0.0009 },
+        vignette: { value: 0.16 }
     },
     vertexShader: `
         varying vec2 vUv;
@@ -32,15 +33,15 @@ const UnityHDRPGradeShader = {
             float b = texture2D(tDiffuse, vUv - offset).b;
             vec3 col = vec3(r, g, b);
 
-            // Unity HDRP / Blender Filmic Night Contrast & Cool-Shadow / Warm-Highlight Split Tone
-            col = clamp((col - 0.5) * 1.10 + 0.5, 0.0, 1.0);
+            // Bright HDRP Filmic Boost (never crush linear shadows)
+            col *= 1.18;
             float luma = dot(col, vec3(0.299, 0.587, 0.114));
-            vec3 shadowTint = vec3(0.92, 0.96, 1.08);
-            vec3 highTint = vec3(1.06, 1.01, 0.95);
-            col *= mix(shadowTint, highTint, smoothstep(0.15, 0.85, luma));
+            vec3 shadowTint = vec3(0.98, 1.0, 1.06);
+            vec3 highTint = vec3(1.06, 1.02, 0.96);
+            col *= mix(shadowTint, highTint, smoothstep(0.1, 0.85, luma));
 
-            // Cinematic Vignette
-            col *= 1.0 - smoothstep(0.38, 0.92, dist) * vignette;
+            // Subtle outer edge vignette
+            col *= 1.0 - smoothstep(0.55, 1.15, dist) * vignette;
             gl_FragColor = vec4(col, 1.0);
         }
     `
@@ -72,7 +73,7 @@ class GTAStreetBrawlerGame {
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.18;
+        this.renderer.toneMappingExposure = 1.42;
         this.container.appendChild(this.renderer.domElement);
 
         // Post-Processing Composer (UnrealBloom for neon signs, police sirens, streetlights & sparks)
@@ -90,6 +91,9 @@ class GTAStreetBrawlerGame {
 
         this.hdrpPass = new ShaderPass(UnityHDRPGradeShader);
         this.composer.addPass(this.hdrpPass);
+
+        this.outputPass = new OutputPass();
+        this.composer.addPass(this.outputPass);
 
         // Generate High-Resolution PBR Textures & HDR-style Night Environment Map
         this.envMap = ProceduralTextures.createEnvMap(this.renderer);
