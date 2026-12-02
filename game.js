@@ -1300,21 +1300,49 @@ class GTAStreetBrawlerGame {
     }
 
     spawnBloodSpray(origin, dir, count = 12) {
-        const geo = new THREE.BoxGeometry(0.032, 0.032, 0.032);
+        // Blender-style glossy physical liquid blood droplets + fine impact mist
+        const dropGeo = new THREE.SphereGeometry(0.026, 6, 6);
+        const darkBloodMat = new THREE.MeshPhysicalMaterial({
+            color: 0x5c0205,
+            roughness: 0.05,
+            metalness: 0.05,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04
+        });
+        const freshBloodMat = new THREE.MeshPhysicalMaterial({
+            color: 0x8f060b,
+            roughness: 0.06,
+            metalness: 0.04,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05
+        });
+
         for (let i = 0; i < count; i++) {
-            const mat = new THREE.MeshBasicMaterial({
-                color: Math.random() < 0.5 ? 0x99080c : 0x5c0204
-            });
-            const drop = new THREE.Mesh(geo, mat);
+            const drop = new THREE.Mesh(dropGeo, Math.random() < 0.55 ? darkBloodMat : freshBloodMat);
             drop.position.copy(origin);
+            drop.scale.set(0.8 + Math.random() * 0.6, 0.8 + Math.random() * 0.6, 1.5 + Math.random() * 1.1);
             const vel = new THREE.Vector3(
-                dir.x * (1.8 + Math.random() * 3.5) + (Math.random() - 0.5) * 3.2,
-                1.2 + Math.random() * 3.4,
-                dir.z * (1.8 + Math.random() * 3.5) + (Math.random() - 0.5) * 3.2
+                dir.x * (1.8 + Math.random() * 3.8) + (Math.random() - 0.5) * 2.8,
+                1.0 + Math.random() * 3.0,
+                dir.z * (1.8 + Math.random() * 3.8) + (Math.random() - 0.5) * 2.8
             );
+            drop.lookAt(origin.clone().add(vel));
             this.scene.add(drop);
             this.particles.push({ mesh: drop, vel, life: 0.55 + Math.random() * 0.35 });
         }
+
+        // Subtle volumetric blood mist puff at impact point
+        const mistGeo = new THREE.SphereGeometry(0.16, 8, 8);
+        const mistMat = new THREE.MeshBasicMaterial({
+            color: 0x7f0509,
+            transparent: true,
+            opacity: 0.32,
+            depthWrite: false
+        });
+        const mist = new THREE.Mesh(mistGeo, mistMat);
+        mist.position.copy(origin);
+        this.scene.add(mist);
+        this.particles.push({ mesh: mist, vel: dir.clone().multiplyScalar(0.8), life: 0.22 });
     }
 
     spawnSparks(origin, count = 12, colorHex = 0xfbbf24) {
