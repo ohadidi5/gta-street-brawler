@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261202_v12";
+            const BUILD_VERSION = "20261202_v13";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -45,8 +45,8 @@
     <!-- 3D Viewport -->
     <div id="game-container"></div>
 
-    <!-- Crosshair / Sniper Scope Overlay -->
-    <div id="crosshair" class="crosshair-normal">
+    <!-- Crosshair / Sniper Scope Overlay (hidden until W / Aim button is pressed) -->
+    <div id="crosshair" class="crosshair-normal" style="display: none;">
         <div class="ch-dot"></div>
         <div class="ch-line ch-top"></div>
         <div class="ch-line ch-bottom"></div>
@@ -58,9 +58,10 @@
             <div class="scope-cross-h"></div>
             <div class="scope-cross-v"></div>
             <div class="scope-circle"></div>
+            <div class="scope-center-dot"></div>
         </div>
         <div class="scope-vignette"></div>
-        <div class="scope-slowmo-tag">SLOW-MOTION AIMING</div>
+        <div class="scope-slowmo-tag">SNIPER 1ST PERSON • SLOW-MO</div>
     </div>
     <div id="damage-overlay"></div>
     <div id="adrenaline-overlay"></div>
