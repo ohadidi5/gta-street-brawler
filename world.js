@@ -15,8 +15,17 @@ export class LosSantosWorld {
             minX: -17.5,
             maxX: 17.5,
             minZ: -17.5,
-            maxZ: 17.5,
+            maxZ: 9.3, // Street combat floor in front of the defense wall
             obstacles: []
+        };
+
+        this.wallBounds = {
+            minX: -6.3,
+            maxX: 6.3,
+            minZ: 10.2,
+            maxZ: 11.8,
+            y: 3.2,
+            frontZ: 9.8
         };
 
         this.sirenLights = [];
@@ -24,9 +33,12 @@ export class LosSantosWorld {
         this.bloodDecals = [];
         this.groundPickups = [];
         this.rainSystem = null;
+        this.defenseWallGroup = null;
+        this.wallMaterial = null;
 
         this.buildLighting();
         this.buildStreetAndBuildings();
+        this.buildDefenseWall();
         this.buildVehicles();
         this.buildStreetProps();
         this.buildRain();
@@ -182,6 +194,92 @@ export class LosSantosWorld {
             tower.position.set(x, h / 2, z);
             this.scene.add(tower);
         });
+    }
+
+    buildDefenseWall() {
+        const group = new THREE.Group();
+        group.position.set(0, 0, 11.0);
+
+        const brick = this.textures.brick;
+        this.wallMaterial = new THREE.MeshStandardMaterial({
+            map: brick.map,
+            normalMap: brick.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            color: 0x6b7280,
+            roughness: 0.82,
+            metalness: 0.15
+        });
+
+        // Main reinforced concrete/brick wall body (14m wide, 3.2m tall, 2.4m deep)
+        const mainWall = new THREE.Mesh(new THREE.BoxGeometry(14, 3.2, 2.4), this.wallMaterial);
+        mainWall.position.set(0, 1.6, 0);
+        mainWall.castShadow = true;
+        mainWall.receiveShadow = true;
+        group.add(mainWall);
+
+        // Top steel platform & low front parapet so player can look down and snipe cleanly
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
+        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.14, 2.5), steelMat);
+        topDeck.position.set(0, 3.2, 0);
+        topDeck.receiveShadow = true;
+        group.add(topDeck);
+
+        const frontParapet = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.42, 0.22), steelMat);
+        frontParapet.position.set(0, 3.45, -1.14);
+        frontParapet.castShadow = true;
+        group.add(frontParapet);
+
+        // Hazard warning stripe along the wall front facing the bots
+        const stripeMat = new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0x78350f,
+            emissiveIntensity: 0.45,
+            roughness: 0.5
+        });
+        const frontStripe = new THREE.Mesh(new THREE.BoxGeometry(14.04, 0.18, 0.06), stripeMat);
+        frontStripe.position.set(0, 2.75, -1.21);
+        group.add(frontStripe);
+
+        // Side concrete pillars
+        for (const px of [-6.8, 0, 6.8]) {
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.65, 2.65), steelMat);
+            pillar.position.set(px, 1.825, 0);
+            pillar.castShadow = true;
+            group.add(pillar);
+        }
+
+        // Overhead warm floodlight illuminating the sniper wall and attacking bots below
+        const wallLight = new THREE.PointLight(0xffd28a, 24, 18, 1.5);
+        wallLight.position.set(0, 5.2, -1.5);
+        group.add(wallLight);
+
+        this.defenseWallGroup = group;
+        this.scene.add(group);
+    }
+
+    updateWallDamageVisual(hpRatio) {
+        if (!this.wallMaterial || !this.defenseWallGroup) return;
+        const dmg = 1 - THREE.MathUtils.clamp(hpRatio, 0, 1);
+        // Shift wall color toward damaged dark red/charred look as HP drops
+        this.wallMaterial.color.setRGB(
+            THREE.MathUtils.lerp(0.42, 0.55, dmg),
+            THREE.MathUtils.lerp(0.45, 0.16, dmg),
+            THREE.MathUtils.lerp(0.50, 0.14, dmg)
+        );
+        this.wallMaterial.emissive.setRGB(dmg * 0.28, 0, 0);
+    }
+
+    collapseDefenseWall() {
+        if (!this.defenseWallGroup) return;
+        this.defenseWallGroup.position.y = -2.6;
+        this.defenseWallGroup.rotation.x = -0.24;
+    }
+
+    resetDefenseWall() {
+        if (!this.defenseWallGroup) return;
+        this.defenseWallGroup.position.set(0, 0, 11.0);
+        this.defenseWallGroup.rotation.set(0, 0, 0);
+        this.updateWallDamageVisual(1.0);
     }
 
     addNeonSign(text, hexColor, x, y, z, rotY) {
