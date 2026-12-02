@@ -325,8 +325,8 @@ class GTAStreetBrawlerGame {
                 this.camYaw -= e.movementX * 0.0028;
                 this.camPitch = THREE.MathUtils.clamp(
                     this.camPitch + e.movementY * 0.0022,
-                    -0.18,
-                    0.85
+                    -0.35,
+                    1.22
                 );
             }
         });
@@ -525,8 +525,8 @@ class GTAStreetBrawlerGame {
                     this.camYaw -= dx * sens;
                     this.camPitch = THREE.MathUtils.clamp(
                         this.camPitch + dy * sens * 0.8,
-                        -0.18,
-                        0.85
+                        -0.35,
+                        1.22
                     );
                     e.preventDefault();
                     break;
