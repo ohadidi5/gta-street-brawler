@@ -631,29 +631,35 @@ class GTAStreetBrawlerGame {
     }
 
     getCrosshairTarget() {
-        // Cast ray from center of camera viewport (0, 0 in NDC)
+        // Cast exact ray from center red dot (0, 0 in NDC) directly against visible enemy 3D meshes
         this.aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-        const ray = this.aimRaycaster.ray;
 
-        let bestTarget = null;
-        let closestDist = Infinity;
+        const targetMeshes = [];
+        const meshToEnemy = new Map();
 
         for (const enemy of this.enemies) {
-            if (!enemy || enemy.state === 'dead') continue;
-            // Target center mass around chest height
-            const targetPos = enemy.position.clone().add(new THREE.Vector3(0, 1.25, 0));
-            const distToRay = ray.distanceToPoint(targetPos);
-            const distFromCam = ray.origin.distanceTo(targetPos);
-
-            // Crosshair tolerance: within 0.95m sphere around enemy center
-            if (distToRay < 1.05 && distFromCam < 50) {
-                if (distFromCam < closestDist) {
-                    closestDist = distFromCam;
-                    bestTarget = enemy;
+            if (!enemy || enemy.state === 'dead' || !enemy.root) continue;
+            enemy.root.traverse((obj) => {
+                if (obj.isMesh) {
+                    let vis = true;
+                    let p = obj;
+                    while (p) {
+                        if (!p.visible) { vis = false; break; }
+                        p = p.parent;
+                    }
+                    if (vis) {
+                        targetMeshes.push(obj);
+                        meshToEnemy.set(obj, enemy);
+                    }
                 }
-            }
+            });
         }
-        return bestTarget;
+
+        if (targetMeshes.length === 0) return null;
+        const hits = this.aimRaycaster.intersectObjects(targetMeshes, false);
+        if (hits.length === 0) return null;
+
+        return meshToEnemy.get(hits[0].object) || null;
     }
 
     triggerPlayerLightCombo() {
@@ -664,8 +670,9 @@ class GTAStreetBrawlerGame {
             return;
         }
 
-        // Player must aim Crosshair directly at enemy to hit!
+        // Player must aim red dot directly onto enemy mesh to hit!
         const crosshairTarget = this.getCrosshairTarget();
+        this.pendingGunTarget = crosshairTarget;
 
         if (crosshairTarget) {
             this.lockedTarget = crosshairTarget;
@@ -675,6 +682,8 @@ class GTAStreetBrawlerGame {
             this.player.targetRotationY = Math.atan2(dx, dz);
             this.player.rotationY = this.player.targetRotationY;
             this.player.root.rotation.y = this.player.rotationY;
+        } else {
+            this.lockedTarget = null;
         }
 
         if (this.player.startAttack('shoot')) {
@@ -938,10 +947,10 @@ class GTAStreetBrawlerGame {
             for (const target of potentialTargets) {
                 if (!target || target.state === 'dead') continue;
 
-                // For rifle gunfire from player, check if shot matches the Crosshair target
+                // For rifle gunfire from player, ONLY hit the exact enemy under the red dot
                 if (attacker.isPlayer && atk.isGun) {
-                    if (target !== this.lockedTarget) {
-                        continue; // Did not aim crosshair at this target
+                    if (!this.pendingGunTarget || target !== this.pendingGunTarget) {
+                        continue; // Red dot was not on this target
                     }
                 }
 
