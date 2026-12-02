@@ -46,11 +46,11 @@ export class LosSantosWorld {
 
     buildLighting() {
         // Cool urban moonlight + warm street bounce
-        const hemi = new THREE.HemisphereLight(0x4c689e, 0x1b1512, 0.85);
+        const hemi = new THREE.HemisphereLight(0x6488c4, 0x261e1a, 1.25);
         this.scene.add(hemi);
 
         // Key moonlight / high mast stadium-style streetlight with crisp shadows
-        const dirLight = new THREE.DirectionalLight(0xdbeafe, 1.55);
+        const dirLight = new THREE.DirectionalLight(0xe0eeff, 2.05);
         dirLight.position.set(16, 26, 14);
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.width = 2048;
