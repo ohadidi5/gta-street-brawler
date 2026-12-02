@@ -169,9 +169,12 @@ export class LosSantosWorld {
         const wallMat = new THREE.MeshStandardMaterial({
             map: brick.map,
             normalMap: brick.normalMap,
-            normalScale: new THREE.Vector2(0.7, 0.7),
-            roughness: 0.82,
-            metalness: 0.05
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            emissiveMap: brick.emissiveMap,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.65,
+            roughness: 0.78,
+            metalness: 0.08
         });
 
         const buildings = [
@@ -404,24 +407,58 @@ export class LosSantosWorld {
             clearcoat: 1.0
         });
 
-        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.75, 4.65), paintMat);
-        chassis.position.y = 0.62;
+        const chromeMat = new THREE.MeshStandardMaterial({
+            color: 0xd4d4d8,
+            roughness: 0.14,
+            metalness: 0.94
+        });
+
+        // Lower body chassis
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.66, 4.7), paintMat);
+        chassis.position.y = 0.58;
         chassis.castShadow = true;
         chassis.receiveShadow = true;
         car.add(chassis);
 
-        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.62, 2.3), roofMat);
-        cabin.position.set(0, 1.24, -0.15);
+        // Sculpted hood & rear trunk deck
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.14, 1.45), paintMat);
+        hood.position.set(0, 0.92, 1.52);
+        hood.rotation.x = 0.06;
+        car.add(hood);
+
+        // Cabin & sloped windshields
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.80, 0.56, 2.05), roofMat);
+        cabin.position.set(0, 1.18, -0.20);
         cabin.castShadow = true;
         car.add(cabin);
 
-        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.56, 2.34), glassMat);
-        windshield.position.set(0, 1.22, -0.15);
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.52, 2.12), glassMat);
+        windshield.position.set(0, 1.16, -0.20);
         car.add(windshield);
 
-        // Wheels
-        const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
+        // Chrome bumpers & front grille
+        const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.20, 0.22), chromeMat);
+        frontBumper.position.set(0, 0.34, 2.38);
+        const rearBumper = frontBumper.clone();
+        rearBumper.position.z = -2.38;
+        const grille = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 0.26, 0.08),
+            new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3, metalness: 0.8 })
+        );
+        grille.position.set(0, 0.60, 2.36);
+
+        // Side mirrors
+        const mirrorL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.14), paintMat);
+        mirrorL.position.set(1.12, 0.98, 0.65);
+        const mirrorR = mirrorL.clone();
+        mirrorR.position.x = -1.12;
+        car.add(frontBumper, rearBumper, grille, mirrorL, mirrorR);
+
+        // Wheels with metallic alloy rims
+        const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 20);
         wheelGeo.rotateZ(Math.PI / 2);
+        const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.30, 14);
+        rimGeo.rotateZ(Math.PI / 2);
         const tireMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85 });
         const wheelOffsets = [
             [-1.08, 0.38, 1.45],
@@ -433,7 +470,9 @@ export class LosSantosWorld {
             const w = new THREE.Mesh(wheelGeo, tireMat);
             w.position.set(wx, wy, wz);
             w.castShadow = true;
-            car.add(w);
+            const rim = new THREE.Mesh(rimGeo, chromeMat);
+            rim.position.set(wx, wy, wz);
+            car.add(w, rim);
         });
 
         // Emissive Headlights & Taillights
