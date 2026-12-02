@@ -297,37 +297,78 @@ export class ProceduralTextures {
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext('2d');
 
+        const normCanvas = document.createElement('canvas');
+        normCanvas.width = normCanvas.height = size;
+        const nCtx = normCanvas.getContext('2d');
+        nCtx.fillStyle = 'rgb(128, 128, 255)';
+        nCtx.fillRect(0, 0, size, size);
+
         const cx = size / 2;
         const cy = size / 2;
 
-        // Organic layered coagulated blood pool
-        for (let layer = 0; layer < 4; layer++) {
-            const ox = cx + (Math.random() - 0.5) * 36;
-            const oy = cy + (Math.random() - 0.5) * 36;
-            const rad = 110 + Math.random() * 55;
-            const grad = ctx.createRadialGradient(ox, oy, 8, ox, oy, rad);
-            grad.addColorStop(0, 'rgba(68, 2, 5, 0.98)');
-            grad.addColorStop(0.45, 'rgba(110, 4, 9, 0.90)');
-            grad.addColorStop(0.78, 'rgba(55, 1, 3, 0.55)');
-            grad.addColorStop(1, 'rgba(30, 0, 0, 0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.ellipse(ox, oy, rad, rad * (0.72 + Math.random() * 0.4), Math.random() * Math.PI, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        // Blender-style organic multi-lobe procedural blood pool using radial noise
+        const img = ctx.createImageData(size, size);
+        const nImg = nCtx.getImageData(0, 0, size, size);
+        const d = img.data;
+        const nd = nImg.data;
 
-        // High-velocity directional arterial splatter streaks
-        for (let i = 0; i < 36; i++) {
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                const dx = (x - cx) / (size * 0.42);
+                const dy = (y - cy) / (size * 0.42);
+                const ang = Math.atan2(dy, dx);
+                const r = Math.sqrt(dx * dx + dy * dy);
+
+                // Multi-frequency angular noise for realistic fluid puddle edge
+                const edgeNoise =
+                    0.16 * Math.sin(ang * 3.0 + 0.7) +
+                    0.10 * Math.cos(ang * 7.0 - 1.3) +
+                    0.06 * Math.sin(ang * 13.0 + 2.1) +
+                    0.04 * Math.cos(ang * 21.0);
+
+                const threshold = 0.62 + edgeNoise;
+                const idx = (y * size + x) * 4;
+
+                if (r < threshold) {
+                    const edgeFactor = THREE.MathUtils.clamp((threshold - r) / 0.14, 0, 1);
+                    const coreFactor = THREE.MathUtils.clamp(1.0 - r / threshold, 0, 1);
+
+                    // Deep coagulated dark crimson center -> richer arterial red at thinner edges
+                    d[idx] = Math.round(THREE.MathUtils.lerp(122, 48, coreFactor));
+                    d[idx + 1] = Math.round(THREE.MathUtils.lerp(4, 1, coreFactor));
+                    d[idx + 2] = Math.round(THREE.MathUtils.lerp(8, 3, coreFactor));
+                    d[idx + 3] = Math.round(edgeFactor * 242);
+
+                    // Raised fluid meniscus normal along the puddle rim
+                    const rimSlope = (1.0 - edgeFactor) * 48.0;
+                    nd[idx] = THREE.MathUtils.clamp(128 - Math.cos(ang) * rimSlope, 60, 196);
+                    nd[idx + 1] = THREE.MathUtils.clamp(128 - Math.sin(ang) * rimSlope, 60, 196);
+                    nd[idx + 2] = 255;
+                    nd[idx + 3] = 255;
+                } else {
+                    d[idx + 3] = 0;
+                    nd[idx] = 128;
+                    nd[idx + 1] = 128;
+                    nd[idx + 2] = 255;
+                    nd[idx + 3] = 255;
+                }
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        nCtx.putImageData(nImg, 0, 0);
+
+        // Satellite arterial droplets around main pool
+        for (let i = 0; i < 28; i++) {
             const ang = Math.random() * Math.PI * 2;
-            const dist = 65 + Math.random() * 155;
-            const r = 4 + Math.random() * 18;
-            ctx.fillStyle = `rgba(${58 + Math.floor(Math.random() * 52)}, 2, 5, ${0.72 + Math.random() * 0.25})`;
+            const dist = 120 + Math.random() * 115;
+            const rad = 3 + Math.random() * 11;
+            ctx.fillStyle = `rgba(${72 + Math.floor(Math.random() * 48)}, 2, 5, ${0.78 + Math.random() * 0.2})`;
             ctx.beginPath();
             ctx.ellipse(
                 cx + Math.cos(ang) * dist,
                 cy + Math.sin(ang) * dist,
-                r * 1.8,
-                r * 0.55,
+                rad * 1.6,
+                rad * 0.65,
                 ang,
                 0,
                 Math.PI * 2
@@ -335,9 +376,10 @@ export class ProceduralTextures {
             ctx.fill();
         }
 
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        return tex;
+        const map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const normalMap = new THREE.CanvasTexture(normCanvas);
+        return { map, normalMap };
     }
 
     static createClothNormalMap() {
