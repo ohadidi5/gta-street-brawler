@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261202_v16";
+            const BUILD_VERSION = "20261202_v17";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -142,7 +142,7 @@
         <!-- Bottom Left: Health / Stamina / Adrenaline Bars (Radar removed) -->
         <div id="hud-bottom-left">
             <div id="gta-status-bars">
-                <div class="stat-bar hp-bar" title="בריאות (Health)">
+                <div class="stat-bar hp-bar" title="חוזק החומה (Wall HP)">
                     <div id="hp-fill"></div>
                 </div>
                 <div class="stat-bar stamina-bar" title="סיבולת (Stamina)">
@@ -212,7 +212,7 @@
     <div id="wasted-overlay" class="hidden">
         <div class="wasted-banner">
             <div id="wasted-text">GAME OVER</div>
-            <div id="wasted-sub">הפסדת בקרב הרחוב</div>
+            <div id="wasted-sub">החומה נהרסה ונפלת בקרב</div>
         </div>
         <div id="wasted-stats-card">
             <div class="w-stat"><span>גל שהגעת אליו (WAVE)</span><strong id="final-wave">1</strong></div>
