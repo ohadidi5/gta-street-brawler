@@ -242,11 +242,11 @@ export class LosSantosWorld {
         const group = new THREE.Group();
         group.position.set(0, 0, 11.0);
 
-        // Crystal-clear transparent glass wall (no glaring envMap reflections blocking enemy visibility)
+        // Crystal-clear transparent glass wall (almost invisible tint so bots below are 100% crisp)
         this.wallMaterial = new THREE.MeshBasicMaterial({
             color: 0x38bdf8,
             transparent: true,
-            opacity: 0.08,
+            opacity: 0.03,
             depthWrite: false,
             side: THREE.FrontSide
         });
@@ -316,7 +316,7 @@ export class LosSantosWorld {
             THREE.MathUtils.lerp(0.74, 0.15, dmg),
             THREE.MathUtils.lerp(0.97, 0.15, dmg)
         );
-        this.wallMaterial.opacity = THREE.MathUtils.lerp(0.08, 0.22, dmg);
+        this.wallMaterial.opacity = THREE.MathUtils.lerp(0.03, 0.16, dmg);
     }
 
     collapseDefenseWall() {
