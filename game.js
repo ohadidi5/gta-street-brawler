@@ -1329,7 +1329,13 @@ class GTAStreetBrawlerGame {
             );
             drop.lookAt(origin.clone().add(vel));
             this.scene.add(drop);
-            this.particles.push({ mesh: drop, vel, life: 0.55 + Math.random() * 0.35 });
+            this.particles.push({
+                mesh: drop,
+                vel,
+                life: 0.75 + Math.random() * 0.35,
+                isBlood: true,
+                canMakePuddle: i < 3
+            });
         }
 
         // Subtle volumetric blood mist puff at impact point
@@ -1373,8 +1379,17 @@ class GTAStreetBrawlerGame {
             }
             pt.vel.y -= 14.5 * dt;
             pt.mesh.position.addScaledVector(pt.vel, dt);
-            if (pt.mesh.position.y < 0.03) {
-                pt.mesh.position.y = 0.03;
+            if (pt.mesh.position.y <= 0.032) {
+                if (pt.isBlood) {
+                    // When blood droplet hits the floor, turn it into an expanding glossy blood puddle!
+                    if (pt.canMakePuddle) {
+                        this.world.addBloodDecal(pt.mesh.position, 0.55 + Math.random() * 0.45);
+                    }
+                    this.scene.remove(pt.mesh);
+                    this.particles.splice(i, 1);
+                    continue;
+                }
+                pt.mesh.position.y = 0.032;
                 pt.vel.multiplyScalar(0.3);
             }
         }
