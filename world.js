@@ -643,30 +643,32 @@ export class LosSantosWorld {
     }
 
     addBloodDecal(position, scaleMult = 1.0) {
-        // Blender-grade wet glossy blood pool with procedural bump meniscus & fluid spreading
+        // High-visibility glossy wet blood pool on dark asphalt
         const bloodTex = this.textures.bloodDecal;
-        const mat = new THREE.MeshPhysicalMaterial({
+        const mat = new THREE.MeshStandardMaterial({
             map: bloodTex.map || bloodTex,
             normalMap: bloodTex.normalMap || null,
             normalScale: new THREE.Vector2(0.85, 0.85),
+            emissive: 0x450408,
+            emissiveMap: bloodTex.map || bloodTex,
+            emissiveIntensity: 0.45,
             transparent: true,
-            opacity: 0.94,
-            roughness: 0.04,
+            opacity: 0.96,
+            roughness: 0.12,
             metalness: 0.05,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.03,
-            envMapIntensity: 2.0,
+            envMapIntensity: 0.85,
             depthWrite: false
         });
-        const targetSize = (0.95 + Math.random() * 0.65) * scaleMult;
+        const targetSize = (1.65 + Math.random() * 0.95) * scaleMult;
         const decal = new THREE.Mesh(new THREE.PlaneGeometry(targetSize, targetSize), mat);
         decal.rotation.x = -Math.PI / 2;
         decal.rotation.z = Math.random() * Math.PI * 2;
         decal.position.set(
             position.x + (Math.random() - 0.5) * 0.18,
-            0.012 + this.bloodDecals.length * 0.0004,
+            0.025 + this.bloodDecals.length * 0.0004,
             position.z + (Math.random() - 0.5) * 0.18
         );
+        decal.renderOrder = 5;
         // Start small and spread organically on the wet asphalt
         decal.scale.setScalar(0.18);
         decal.userData.targetScale = 1.0;
