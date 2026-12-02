@@ -200,50 +200,46 @@ export class LosSantosWorld {
         const group = new THREE.Group();
         group.position.set(0, 0, 11.0);
 
-        const brick = this.textures.brick;
-        this.wallMaterial = new THREE.MeshStandardMaterial({
-            map: brick.map,
-            normalMap: brick.normalMap,
-            normalScale: new THREE.Vector2(0.85, 0.85),
-            color: 0x6b7280,
-            roughness: 0.82,
-            metalness: 0.15
+        // Transparent armored glass wall so player can see & shoot directly through it
+        this.wallMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.20,
+            roughness: 0.08,
+            metalness: 0.12,
+            depthWrite: false,
+            side: THREE.DoubleSide
         });
 
-        // Main reinforced concrete/brick wall body (14m wide, 3.2m tall, 2.4m deep)
+        // Main transparent armored glass wall body (14m wide, 3.2m tall, 2.4m deep)
         const mainWall = new THREE.Mesh(new THREE.BoxGeometry(14, 3.2, 2.4), this.wallMaterial);
         mainWall.position.set(0, 1.6, 0);
-        mainWall.castShadow = true;
-        mainWall.receiveShadow = true;
         group.add(mainWall);
 
-        // Top steel platform & low front parapet so player can look down and snipe cleanly
-        const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
-        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.14, 2.5), steelMat);
+        // Transparent glass top deck so player sees bots right below their feet
+        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.12, 2.5), this.wallMaterial);
         topDeck.position.set(0, 3.2, 0);
-        topDeck.receiveShadow = true;
         group.add(topDeck);
 
-        const frontParapet = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.42, 0.22), steelMat);
-        frontParapet.position.set(0, 3.45, -1.14);
-        frontParapet.castShadow = true;
+        // Transparent low front glass parapet
+        const frontParapet = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.42, 0.14), this.wallMaterial);
+        frontParapet.position.set(0, 3.45, -1.18);
         group.add(frontParapet);
 
-        // Hazard warning stripe along the wall front facing the bots
-        const stripeMat = new THREE.MeshStandardMaterial({
-            color: 0xf59e0b,
-            emissive: 0x78350f,
-            emissiveIntensity: 0.45,
-            roughness: 0.5
-        });
-        const frontStripe = new THREE.Mesh(new THREE.BoxGeometry(14.04, 0.18, 0.06), stripeMat);
-        frontStripe.position.set(0, 2.75, -1.21);
-        group.add(frontStripe);
+        // Thin steel edge framing so the transparent wall boundaries remain crisp
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.8 });
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.08, 0.08), steelMat);
+        topRail.position.set(0, 3.66, -1.18);
+        group.add(topRail);
 
-        // Side concrete pillars
-        for (const px of [-6.8, 0, 6.8]) {
-            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.65, 2.65), steelMat);
-            pillar.position.set(px, 1.825, 0);
+        const baseBeam = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.12, 0.12), steelMat);
+        baseBeam.position.set(0, 0.06, -1.2);
+        group.add(baseBeam);
+
+        // Thin outer corner pillars only (no center pillar blocking sniper view)
+        for (const px of [-6.95, 6.95]) {
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.66, 2.55), steelMat);
+            pillar.position.set(px, 1.83, 0);
             pillar.castShadow = true;
             group.add(pillar);
         }
@@ -260,13 +256,14 @@ export class LosSantosWorld {
     updateWallDamageVisual(hpRatio) {
         if (!this.wallMaterial || !this.defenseWallGroup) return;
         const dmg = 1 - THREE.MathUtils.clamp(hpRatio, 0, 1);
-        // Shift wall color toward damaged dark red/charred look as HP drops
+        // Shift transparent glass tint from cool cyan toward warning red as HP drops
         this.wallMaterial.color.setRGB(
-            THREE.MathUtils.lerp(0.42, 0.55, dmg),
-            THREE.MathUtils.lerp(0.45, 0.16, dmg),
-            THREE.MathUtils.lerp(0.50, 0.14, dmg)
+            THREE.MathUtils.lerp(0.22, 0.95, dmg),
+            THREE.MathUtils.lerp(0.74, 0.15, dmg),
+            THREE.MathUtils.lerp(0.97, 0.15, dmg)
         );
-        this.wallMaterial.emissive.setRGB(dmg * 0.28, 0, 0);
+        this.wallMaterial.opacity = THREE.MathUtils.lerp(0.20, 0.36, dmg);
+        this.wallMaterial.emissive.setRGB(dmg * 0.4, 0, 0);
     }
 
     collapseDefenseWall() {
