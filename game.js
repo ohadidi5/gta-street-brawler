@@ -123,12 +123,14 @@ class GTAStreetBrawlerGame {
         this.isAimingScope = false; // Sniper / Slow-mo aim mode
         this.aimRaycaster = new THREE.Raycaster();
 
-        // Wave, Wall Defense & Score Stats
+        // Wave, Wall Defense, Shop & Score Stats
         this.wallMaxHp = 300;
         this.wallHp = 300;
         this.wave = 1;
         this.kills = 0;
-        this.cash = 0;
+        this.cash = 0; // Coins
+        this.isShopOpen = false;
+        this.hasBouncingHit = false;
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -344,6 +346,8 @@ class GTAStreetBrawlerGame {
                 this.tryPickupNearbyWeapon();
             } else if (e.code === 'KeyR') {
                 this.toggleTrevorRage();
+            } else if (e.code === 'KeyB' && !e.repeat) {
+                this.toggleShop();
             } else if (e.code === 'KeyV') {
                 this.cycleCameraMode();
             } else if (e.code === 'Space') {
@@ -457,6 +461,43 @@ class GTAStreetBrawlerGame {
         if (restartBtn) {
             restartBtn.addEventListener('click', handleRestart);
             restartBtn.addEventListener('touchstart', handleRestart, { passive: false });
+        }
+
+        // Shop UI Buttons
+        const openShopBtn = document.getElementById('btn-open-shop');
+        const closeShopBtn = document.getElementById('btn-close-shop');
+        const buyBounceBtn = document.getElementById('btn-buy-bounce');
+
+        const handleOpenShop = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            this.toggleShop(true);
+        };
+        const handleCloseShop = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            this.toggleShop(false);
+        };
+        const handleBuyBounce = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            if (!this.hasBouncingHit && this.cash >= 150) {
+                this.cash -= 150;
+                this.hasBouncingHit = true;
+                this.sound.playBlock(true);
+                this.updateShopUI();
+                this.updateHUD();
+            }
+        };
+
+        if (openShopBtn) {
+            openShopBtn.addEventListener('click', handleOpenShop);
+            openShopBtn.addEventListener('touchstart', handleOpenShop, { passive: false });
+        }
+        if (closeShopBtn) {
+            closeShopBtn.addEventListener('click', handleCloseShop);
+            closeShopBtn.addEventListener('touchstart', handleCloseShop, { passive: false });
+        }
+        if (buyBounceBtn) {
+            buyBounceBtn.addEventListener('click', handleBuyBounce);
+            buyBounceBtn.addEventListener('touchstart', handleBuyBounce, { passive: false });
         }
 
         // Mobile Touch Joystick and Action Buttons
@@ -1125,6 +1166,40 @@ class GTAStreetBrawlerGame {
                     if (res.killed) {
                         this.onEnemyKilled(target);
                     }
+
+                    // Bouncing Hit Ability: bounce exact same damage to nearest nearby enemy
+                    if (this.hasBouncingHit) {
+                        let nearestBounce = null;
+                        let bestBounceDist = 5.0; // Jump radius in meters
+                        for (const other of this.enemies) {
+                            if (!other || other === target || other.state === 'dead') continue;
+                            const bd = other.position.distanceTo(target.position);
+                            if (bd < bestBounceDist) {
+                                bestBounceDist = bd;
+                                nearestBounce = other;
+                            }
+                        }
+                        if (nearestBounce) {
+                            this.spawnBounceArc(target.position, nearestBounce.position);
+                            const kbB = new THREE.Vector3()
+                                .subVectors(nearestBounce.position, target.position)
+                                .setY(0)
+                                .normalize()
+                                .multiplyScalar(3.5);
+                            const resB = nearestBounce.applyDamage(dmg, kbB, { knockdown: false, guardBreak: true });
+                            if (resB.hit) {
+                                this.spawnBloodSpray(
+                                    nearestBounce.position.clone().add(new THREE.Vector3(0, 1.15, 0)),
+                                    kbB,
+                                    8
+                                );
+                                this.spawnFloatingMarker(nearestBounce.position, `פגיעה מקפצת! -${resB.damageDealt}`, 'crit');
+                                if (resB.killed) {
+                                    this.onEnemyKilled(nearestBounce);
+                                }
+                            }
+                        }
+                    }
                 } else if (target.isPlayer) {
                     // Player took a direct hit: flash red blood vignette & reset combo
                     this.combo = 0;
@@ -1167,19 +1242,8 @@ class GTAStreetBrawlerGame {
 
     onEnemyKilled(enemy) {
         this.kills++;
-        const cashReward = 35 + this.wave * 15;
-        this.cash += cashReward;
-
-        // Drop enemy's weapon or cash stack on the street
-        const dropped = enemy.dropWeapon();
-        if (dropped) {
-            this.world.spawnWeaponPickup(dropped.type, enemy.position, dropped.durability);
-        } else if (Math.random() < 0.65) {
-            this.world.spawnCashOrHealthPickup(
-                Math.random() < 0.25 ? 'health' : 'cash',
-                enemy.position
-            );
-        }
+        this.cash += 5; // 5 coins per enemy kill
+        this.spawnFloatingMarker(enemy.position, '+5 🪙', 'counter');
 
         // Move to corpses array so ragdoll stays on the asphalt for realism
         this.corpses.push(enemy);
@@ -1187,6 +1251,53 @@ class GTAStreetBrawlerGame {
             const old = this.corpses.shift();
             old.destroy();
         }
+    }
+
+    toggleShop(forceState) {
+        if (!this.isRunning || this.isGameOver) return;
+        this.isShopOpen = typeof forceState === 'boolean' ? forceState : !this.isShopOpen;
+        const overlay = document.getElementById('shop-overlay');
+        if (this.isShopOpen) {
+            if (document.pointerLockElement) document.exitPointerLock();
+            this.updateShopUI();
+            if (overlay) overlay.classList.remove('hidden');
+        } else {
+            if (overlay) overlay.classList.add('hidden');
+        }
+    }
+
+    updateShopUI() {
+        const coinsEl = document.getElementById('shop-coins');
+        if (coinsEl) coinsEl.textContent = this.cash;
+        const buyBtn = document.getElementById('btn-buy-bounce');
+        if (buyBtn) {
+            if (this.hasBouncingHit) {
+                buyBtn.textContent = 'נרכש ✓';
+                buyBtn.disabled = true;
+                buyBtn.classList.add('owned');
+            } else {
+                buyBtn.classList.remove('owned');
+                buyBtn.textContent = this.cash >= 150 ? 'קנה (150 🪙)' : 'חסר מטבעות (150 🪙)';
+                buyBtn.disabled = this.cash < 150;
+            }
+        }
+    }
+
+    spawnBounceArc(posA, posB) {
+        const start = posA.clone().add(new THREE.Vector3(0, 1.2, 0));
+        const end = posB.clone().add(new THREE.Vector3(0, 1.2, 0));
+        const mid = start.clone().lerp(end, 0.5);
+        mid.y += 0.55;
+        const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+        const geo = new THREE.TubeGeometry(curve, 12, 0.035, 6, false);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+        const arc = new THREE.Mesh(geo, mat);
+        this.scene.add(arc);
+        setTimeout(() => {
+            this.scene.remove(arc);
+            geo.dispose();
+            mat.dispose();
+        }, 180);
     }
 
     damageWall(amount, hitOrigin) {
@@ -1238,6 +1349,8 @@ class GTAStreetBrawlerGame {
     restartGame() {
         this.isGameOver = false;
         this.isAimingScope = false;
+        this.isShopOpen = false;
+        this.hasBouncingHit = false;
         this.wallHp = this.wallMaxHp;
         this.world.resetDefenseWall();
         this.camYaw = 0;
@@ -1697,45 +1810,47 @@ class GTAStreetBrawlerGame {
         this.world.update(dt, this.elapsedTime);
 
         if (this.isRunning) {
-            if (!this.isGameOver) {
+            if (!this.isGameOver && !this.isShopOpen) {
                 this.updatePlayerControl(dt);
                 this.updateEnemiesAI(dt);
                 this.resolveCombatHits();
             }
 
-            if (this.comboTimer > 0) {
+            if (this.comboTimer > 0 && !this.isShopOpen) {
                 this.comboTimer -= rawDt;
                 if (this.comboTimer <= 0) this.combo = 0;
             }
 
-            // Update player on defense wall (or falling to street if game over), active enemies, and ragdoll corpses
-            this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds);
+            if (!this.isShopOpen) {
+                // Update player on defense wall (or falling to street if game over), active enemies, and ragdoll corpses
+                this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds);
 
-            let aliveEnemies = 0;
-            for (let i = this.enemies.length - 1; i >= 0; i--) {
-                const e = this.enemies[i];
-                e.update(dt, this.world.bounds);
-                if (e.state !== 'dead') {
-                    aliveEnemies++;
-                } else {
-                    // Remove from active enemy list (already tracked in this.corpses)
-                    this.enemies.splice(i, 1);
+                let aliveEnemies = 0;
+                for (let i = this.enemies.length - 1; i >= 0; i--) {
+                    const e = this.enemies[i];
+                    e.update(dt, this.world.bounds);
+                    if (e.state !== 'dead') {
+                        aliveEnemies++;
+                    } else {
+                        // Remove from active enemy list (already tracked in this.corpses)
+                        this.enemies.splice(i, 1);
+                    }
                 }
-            }
 
-            for (const c of this.corpses) {
-                c.update(dt, this.world.bounds);
-            }
+                for (const c of this.corpses) {
+                    c.update(dt, this.world.bounds);
+                }
 
-            // Check if wave cleared
-            if (aliveEnemies === 0 && !this.isGameOver) {
-                this.waveTransitionTimer += rawDt;
-                if (this.waveTransitionTimer > 2.0) {
-                    this.waveTransitionTimer = 0;
-                    // Repair defense wall slightly between waves
-                    this.wallHp = Math.min(this.wallMaxHp, this.wallHp + 45);
-                    this.world.updateWallDamageVisual(this.wallHp / this.wallMaxHp);
-                    this.spawnWave(this.wave + 1);
+                // Check if wave cleared
+                if (aliveEnemies === 0 && !this.isGameOver) {
+                    this.waveTransitionTimer += rawDt;
+                    if (this.waveTransitionTimer > 2.0) {
+                        this.waveTransitionTimer = 0;
+                        // Repair defense wall slightly between waves
+                        this.wallHp = Math.min(this.wallMaxHp, this.wallHp + 45);
+                        this.world.updateWallDamageVisual(this.wallHp / this.wallMaxHp);
+                        this.spawnWave(this.wave + 1);
+                    }
                 }
             }
         } else {
