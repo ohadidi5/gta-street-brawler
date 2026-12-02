@@ -280,7 +280,7 @@ class GTAStreetBrawlerGame {
             this.keys[e.code] = true;
             if (!this.isRunning || this.isGameOver) return;
 
-            if (e.code === 'KeyW' && !e.repeat) {
+            if (e.code === 'KeyQ' && !e.repeat) {
                 this.toggleScopeAim();
             } else if (e.code === 'KeyE') {
                 this.triggerPlayerHeavyAttack();
@@ -288,7 +288,7 @@ class GTAStreetBrawlerGame {
                 this.triggerPlayerGrapple();
             } else if (e.code === 'KeyG') {
                 this.tryPickupNearbyWeapon();
-            } else if (e.code === 'KeyQ') {
+            } else if (e.code === 'KeyR') {
                 this.toggleTrevorRage();
             } else if (e.code === 'KeyV') {
                 this.cycleCameraMode();
@@ -748,7 +748,7 @@ class GTAStreetBrawlerGame {
         const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)).normalize();
         const move = new THREE.Vector3();
 
-        if (this.keys['ArrowUp']) move.add(forward);
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) move.add(forward);
         if (this.keys['KeyS'] || this.keys['ArrowDown']) move.sub(forward);
         if (this.keys['KeyD'] || this.keys['ArrowRight']) move.add(right);
         if (this.keys['KeyA'] || this.keys['ArrowLeft']) move.sub(right);
