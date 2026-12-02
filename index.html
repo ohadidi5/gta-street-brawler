@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261202_v28";
+            const BUILD_VERSION = "20261202_v29";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -108,7 +108,7 @@
                 <span class="star" data-star="4">★</span>
                 <span class="star" data-star="5">★</span>
             </div>
-            <div id="cash-display">$<span id="cash-value">0</span></div>
+            <div id="cash-display">🪙 <span id="cash-value">0</span></div>
             <div id="wave-badge">
                 <span class="badge-label">WAVE</span>
                 <span id="wave-number">1</span>
@@ -125,6 +125,7 @@
                     </div>
                 </div>
             </div>
+            <button id="btn-open-shop" class="shop-open-btn">🛒 חנות (B)</button>
         </div>
 
         <!-- Top Center: Combo & Alert Banner -->
@@ -205,6 +206,32 @@
 
             <button id="btn-start-game" class="gta-btn">הכנס לזירה (CLICK TO LOCK MOUSE & FIGHT)</button>
             <div class="hint-text">לחיצה תנעל את העכבר לסיבוב מצלמה חלק ב-360° • לחץ <kbd>ESC</kbd> לשחרור עכבר</div>
+        </div>
+    </div>
+
+    <!-- Shop Modal Overlay -->
+    <div id="shop-overlay" class="modal-overlay hidden">
+        <div class="modal-box shop-box">
+            <div class="shop-header">
+                <div>
+                    <div class="gta-logo-tag">STREET SHOP</div>
+                    <h2 class="shop-title">חנות יכולות</h2>
+                </div>
+                <div class="shop-balance">🪙 <span id="shop-coins">0</span> מטבעות</div>
+            </div>
+
+            <div class="shop-items">
+                <div class="shop-item-card">
+                    <div class="shop-item-icon">⚡</div>
+                    <div class="shop-item-info">
+                        <h3>פגיעה מקפצת</h3>
+                        <p>אם יש אויב קרוב לאויב שפגעת בו — גם הוא מקבל את אותו הנזק!</p>
+                    </div>
+                    <button id="btn-buy-bounce" class="shop-buy-btn">קנה (150 🪙)</button>
+                </div>
+            </div>
+
+            <button id="btn-close-shop" class="gta-btn">חזור לקרב</button>
         </div>
     </div>
 
