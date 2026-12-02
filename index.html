@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261202_v11";
+            const BUILD_VERSION = "20261202_v12";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -79,6 +79,9 @@
         <div id="target-name">GANG ENFORCER</div>
         <div id="target-hp-wrap"><div id="target-hp-fill"></div></div>
     </div>
+
+    <!-- Floating Damage / Hit Markers Container -->
+    <div id="floating-markers"></div>
 
     <!-- Mobile Touch Controls -->
     <div id="mobile-controls">
