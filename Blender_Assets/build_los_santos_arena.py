@@ -50,6 +50,16 @@ def build_arena():
     bevel.width = 0.04
     bevel.segments = 3
 
+    # Realistic Glossy Wet Blood Fluid Shader (Cycles Principled BSDF)
+    blood_mat = create_pbr_material("RealisticBlood_Fluid_PBR", (0.28, 0.005, 0.01), roughness=0.04, metallic=0.02)
+    blood_bsdf = blood_mat.node_tree.nodes.get("Principled BSDF")
+    if "Subsurface Weight" in blood_bsdf.inputs:
+        blood_bsdf.inputs["Subsurface Weight"].default_value = 0.35
+    if "Coat Weight" in blood_bsdf.inputs:
+        blood_bsdf.inputs["Coat Weight"].default_value = 1.0
+    if "IOR" in blood_bsdf.inputs:
+        blood_bsdf.inputs["IOR"].default_value = 1.35
+
     # Export ready-to-use GLTF/GLB for web or Unity HDRP
     bpy.ops.export_scene.gltf(filepath="los_santos_arena.glb", export_format="GLB")
     print("Blender PBR Arena exported to los_santos_arena.glb")
