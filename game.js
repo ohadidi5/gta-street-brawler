@@ -1074,8 +1074,8 @@ class GTAStreetBrawlerGame {
                     this.sound.playHit(soundKind);
                 }
 
-                // Degrade weapon durability
-                if (attacker.weapon) {
+                // Degrade melee weapon durability (rifle has unlimited ammo)
+                if (attacker.weapon && !atk.isGun) {
                     attacker.weapon.durability--;
                     if (attacker.weapon.durability <= 0) {
                         attacker.dropWeapon();
@@ -1086,9 +1086,12 @@ class GTAStreetBrawlerGame {
                     }
                 }
 
-                // Blood spray particles + permanent blood puddle on asphalt
-                const bloodCount = this.bloodMode === 'brutal' ? (atk.isHeavy ? 34 : 20) : 12;
-                this.spawnBloodSpray(hitPos, dir, bloodCount);
+                // Blood spray particles at the hit enemy's body/head (never in front of sniper scope!)
+                const bloodOrigin = atk.isGun
+                    ? target.position.clone().add(new THREE.Vector3(0, (isHeadshot ? 1.56 : 1.15) * (target.scale || 1), 0))
+                    : hitPos;
+                const bloodCount = atk.isGun ? 10 : (this.bloodMode === 'brutal' ? 18 : 10);
+                this.spawnBloodSpray(bloodOrigin, dir, bloodCount);
                 if (this.bloodMode === 'brutal' || atk.isHeavy || res.killed) {
                     this.world.addBloodDecal(target.position);
                 }
@@ -1274,29 +1277,30 @@ class GTAStreetBrawlerGame {
     spawnMuzzleFlash() {
         if (!this.player) return;
         const origin = this.player.getAttackWorldOrigin();
-        const flashLight = new THREE.PointLight(0xffaa22, 28, 9, 2);
+        const flashLight = new THREE.PointLight(0xffaa22, 22, 9, 2);
         flashLight.position.copy(origin);
         this.scene.add(flashLight);
 
-        // Flash spark mesh
-        const flashGeo = new THREE.SphereGeometry(0.18, 8, 8);
-        const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff0aa });
-        const flashMesh = new THREE.Mesh(flashGeo, flashMat);
-        flashMesh.position.copy(origin);
-        this.scene.add(flashMesh);
-
         setTimeout(() => {
             this.scene.remove(flashLight);
-            this.scene.remove(flashMesh);
         }, 55);
 
-        // Spawn bullet tracer smoke
-        const fwd = new THREE.Vector3(Math.sin(this.player.rotationY), 0, Math.cos(this.player.rotationY));
-        this.spawnSparks(origin.clone().addScaledVector(fwd, 0.5), 8, 0xffe066);
+        // Keep 1st-person sniper scope completely unobstructed when aiming
+        if (!this.isAimingScope) {
+            const flashGeo = new THREE.SphereGeometry(0.14, 8, 8);
+            const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff0aa });
+            const flashMesh = new THREE.Mesh(flashGeo, flashMat);
+            flashMesh.position.copy(origin);
+            this.scene.add(flashMesh);
+            setTimeout(() => this.scene.remove(flashMesh), 55);
+
+            const fwd = new THREE.Vector3(Math.sin(this.player.rotationY), 0, Math.cos(this.player.rotationY));
+            this.spawnSparks(origin.clone().addScaledVector(fwd, 0.5), 6, 0xffe066);
+        }
     }
 
-    spawnBloodSpray(origin, dir, count = 20) {
-        const geo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+    spawnBloodSpray(origin, dir, count = 12) {
+        const geo = new THREE.BoxGeometry(0.032, 0.032, 0.032);
         for (let i = 0; i < count; i++) {
             const mat = new THREE.MeshBasicMaterial({
                 color: Math.random() < 0.5 ? 0x99080c : 0x5c0204
