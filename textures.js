@@ -292,7 +292,7 @@ export class ProceduralTextures {
     }
 
     static createBloodDecalTexture() {
-        const size = 256;
+        const size = 512;
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext('2d');
@@ -300,29 +300,34 @@ export class ProceduralTextures {
         const cx = size / 2;
         const cy = size / 2;
 
-        // Main pool
-        const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, 85);
-        grad.addColorStop(0, 'rgba(105, 4, 8, 0.96)');
-        grad.addColorStop(0.55, 'rgba(75, 2, 5, 0.88)');
-        grad.addColorStop(0.85, 'rgba(45, 0, 2, 0.45)');
-        grad.addColorStop(1, 'rgba(30, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 85, 0, Math.PI * 2);
-        ctx.fill();
+        // Organic layered coagulated blood pool
+        for (let layer = 0; layer < 4; layer++) {
+            const ox = cx + (Math.random() - 0.5) * 36;
+            const oy = cy + (Math.random() - 0.5) * 36;
+            const rad = 110 + Math.random() * 55;
+            const grad = ctx.createRadialGradient(ox, oy, 8, ox, oy, rad);
+            grad.addColorStop(0, 'rgba(68, 2, 5, 0.98)');
+            grad.addColorStop(0.45, 'rgba(110, 4, 9, 0.90)');
+            grad.addColorStop(0.78, 'rgba(55, 1, 3, 0.55)');
+            grad.addColorStop(1, 'rgba(30, 0, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(ox, oy, rad, rad * (0.72 + Math.random() * 0.4), Math.random() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
-        // Droplet streaks
-        for (let i = 0; i < 18; i++) {
+        // High-velocity directional arterial splatter streaks
+        for (let i = 0; i < 36; i++) {
             const ang = Math.random() * Math.PI * 2;
-            const dist = 35 + Math.random() * 75;
-            const r = 4 + Math.random() * 14;
-            ctx.fillStyle = `rgba(${70 + Math.floor(Math.random() * 40)}, 2, 6, ${0.65 + Math.random() * 0.3})`;
+            const dist = 65 + Math.random() * 155;
+            const r = 4 + Math.random() * 18;
+            ctx.fillStyle = `rgba(${58 + Math.floor(Math.random() * 52)}, 2, 5, ${0.72 + Math.random() * 0.25})`;
             ctx.beginPath();
             ctx.ellipse(
                 cx + Math.cos(ang) * dist,
                 cy + Math.sin(ang) * dist,
-                r * 1.4,
-                r * 0.75,
+                r * 1.8,
+                r * 0.55,
                 ang,
                 0,
                 Math.PI * 2
