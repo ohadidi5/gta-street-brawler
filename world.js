@@ -95,6 +95,20 @@ export class LosSantosWorld {
             const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.28), bulbMat);
             fixture.position.set(x, y - 0.06, z);
             this.scene.add(fixture);
+
+            // Unity HDRP-style Volumetric God-Ray Light Cone under streetlamps
+            const coneGeo = new THREE.ConeGeometry(3.4, y, 20, 1, true);
+            const coneMat = new THREE.MeshBasicMaterial({
+                color: 0xffb366,
+                transparent: true,
+                opacity: 0.048,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            const cone = new THREE.Mesh(coneGeo, coneMat);
+            cone.position.set(x, y / 2, z);
+            this.scene.add(cone);
         });
     }
 
@@ -181,8 +195,33 @@ export class LosSantosWorld {
         this.addNeonSign('UNDERGROUND FIGHT CLUB', 0x05d5ff, -21.85, 5.8, -2, Math.PI / 2);
         this.addNeonSign('DAVIS AUTO & PAWN', 0xffb703, 21.85, 5.5, 2, -Math.PI / 2);
 
-        // Distant Downtown Los Santos Skyscraper silhouettes with lit windows
-        const towerMat = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.4, metalness: 0.6 });
+        // Distant Downtown Los Santos Skyscraper silhouettes with emissive night windows
+        const winCanvas = document.createElement('canvas');
+        winCanvas.width = 128;
+        winCanvas.height = 256;
+        const wCtx = winCanvas.getContext('2d');
+        wCtx.fillStyle = '#090d16';
+        wCtx.fillRect(0, 0, 128, 256);
+        for (let wy = 8; wy < 248; wy += 12) {
+            for (let wx = 8; wx < 120; wx += 14) {
+                if (Math.random() < 0.42) {
+                    wCtx.fillStyle = Math.random() < 0.7 ? '#fde68a' : '#7dd3fc';
+                    wCtx.fillRect(wx, wy, 7, 6);
+                }
+            }
+        }
+        const winTex = new THREE.CanvasTexture(winCanvas);
+        winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+        winTex.colorSpace = THREE.SRGBColorSpace;
+
+        const towerMat = new THREE.MeshStandardMaterial({
+            map: winTex,
+            emissiveMap: winTex,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.42,
+            roughness: 0.35,
+            metalness: 0.65
+        });
         const towerOffsets = [
             [-38, 46, -55, 14, 14],
             [-12, 62, -62, 16, 16],
