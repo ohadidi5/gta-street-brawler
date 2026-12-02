@@ -333,11 +333,11 @@ export class ProceduralTextures {
                     const edgeFactor = THREE.MathUtils.clamp((threshold - r) / 0.14, 0, 1);
                     const coreFactor = THREE.MathUtils.clamp(1.0 - r / threshold, 0, 1);
 
-                    // Deep coagulated dark crimson center -> richer arterial red at thinner edges
-                    d[idx] = Math.round(THREE.MathUtils.lerp(122, 48, coreFactor));
-                    d[idx + 1] = Math.round(THREE.MathUtils.lerp(4, 1, coreFactor));
-                    d[idx + 2] = Math.round(THREE.MathUtils.lerp(8, 3, coreFactor));
-                    d[idx + 3] = Math.round(edgeFactor * 242);
+                    // Rich vivid crimson blood -> deeper arterial core (clearly visible on dark asphalt)
+                    d[idx] = Math.round(THREE.MathUtils.lerp(195, 115, coreFactor));
+                    d[idx + 1] = Math.round(THREE.MathUtils.lerp(12, 4, coreFactor));
+                    d[idx + 2] = Math.round(THREE.MathUtils.lerp(18, 8, coreFactor));
+                    d[idx + 3] = Math.round(edgeFactor * 250);
 
                     // Raised fluid meniscus normal along the puddle rim
                     const rimSlope = (1.0 - edgeFactor) * 48.0;
