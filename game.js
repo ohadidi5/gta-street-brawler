@@ -280,7 +280,9 @@ class GTAStreetBrawlerGame {
             this.keys[e.code] = true;
             if (!this.isRunning || this.isGameOver) return;
 
-            if (e.code === 'KeyE') {
+            if (e.code === 'KeyW' && !e.repeat) {
+                this.toggleScopeAim();
+            } else if (e.code === 'KeyE') {
                 this.triggerPlayerHeavyAttack();
             } else if (e.code === 'KeyF') {
                 this.triggerPlayerGrapple();
@@ -594,6 +596,7 @@ class GTAStreetBrawlerGame {
         this.isAimingScope = !this.isAimingScope;
         const scopeEl = document.getElementById('scope-overlay');
         const aimBtn = document.getElementById('btn-touch-aim');
+        const strikeBtn = document.getElementById('btn-touch-strike');
 
         if (this.isAimingScope) {
             if (scopeEl) {
@@ -601,15 +604,26 @@ class GTAStreetBrawlerGame {
                 scopeEl.style.display = 'flex';
             }
             if (aimBtn) aimBtn.classList.add('active');
-            this.camera.fov = 28; // Zoomed in sniper scope FOV
+            if (strikeBtn) strikeBtn.style.opacity = '1';
+
+            // Switch to 1st-Person Sniper View
+            if (this.player && this.player.root) {
+                this.player.root.visible = false;
+            }
+            this.camera.fov = 24; // Sniper scope zoom
             this.camera.updateProjectionMatrix();
-            this.spawnFloatingMarker(this.player.position, 'SLOW-MO AIM ACTIVE', 'counter');
         } else {
             if (scopeEl) {
                 scopeEl.classList.add('hidden');
                 scopeEl.style.display = 'none';
             }
             if (aimBtn) aimBtn.classList.remove('active');
+            if (strikeBtn) strikeBtn.style.opacity = '0.4';
+
+            // Return to 3rd-Person View
+            if (this.player && this.player.root) {
+                this.player.root.visible = true;
+            }
             const mode = this.camModes[this.camModeIndex];
             this.camera.fov = mode.fov;
             this.camera.updateProjectionMatrix();
@@ -644,6 +658,11 @@ class GTAStreetBrawlerGame {
 
     triggerPlayerLightCombo() {
         if (!this.player || this.player.state === 'dead') return;
+
+        // Cannot shoot unless inside sniper scope mode!
+        if (!this.isAimingScope) {
+            return;
+        }
 
         // Player must aim Crosshair directly at enemy to hit!
         const crosshairTarget = this.getCrosshairTarget();
@@ -729,7 +748,7 @@ class GTAStreetBrawlerGame {
         const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw)).normalize();
         const move = new THREE.Vector3();
 
-        if (this.keys['KeyW'] || this.keys['ArrowUp']) move.add(forward);
+        if (this.keys['ArrowUp']) move.add(forward);
         if (this.keys['KeyS'] || this.keys['ArrowDown']) move.sub(forward);
         if (this.keys['KeyD'] || this.keys['ArrowRight']) move.add(right);
         if (this.keys['KeyA'] || this.keys['ArrowLeft']) move.sub(right);
@@ -1096,6 +1115,9 @@ class GTAStreetBrawlerGame {
     triggerPlayerWasted() {
         if (this.isGameOver) return;
         this.isGameOver = true;
+        if (this.isAimingScope) {
+            this.toggleScopeAim();
+        }
         this.timeScale = 0.25; // Classic GTA V Wasted slow-motion camera pull
         this.sound.playWasted();
 
@@ -1113,6 +1135,12 @@ class GTAStreetBrawlerGame {
 
     restartGame() {
         this.isGameOver = false;
+        this.isAimingScope = false;
+        const scopeEl = document.getElementById('scope-overlay');
+        if (scopeEl) {
+            scopeEl.classList.add('hidden');
+            scopeEl.style.display = 'none';
+        }
         this.timeScale = 1.0;
         this.rageActive = false;
         this.rageCharge = 35;
@@ -1250,6 +1278,28 @@ class GTAStreetBrawlerGame {
             this.currentCamPos.lerp(targetPos, dt * 2.5);
             this.camera.position.copy(this.currentCamPos);
             this.camera.lookAt(this.player.position.x, 0.4, this.player.position.z);
+            return;
+        }
+
+        if (this.isAimingScope) {
+            // 1st-Person Sniper Camera at eye level
+            const eyePos = this.player.position.clone().add(new THREE.Vector3(0, 1.56, 0));
+            const lookDir = new THREE.Vector3(
+                -Math.sin(this.camYaw) * Math.cos(this.camPitch),
+                -Math.sin(this.camPitch),
+                -Math.cos(this.camYaw) * Math.cos(this.camPitch)
+            ).normalize();
+
+            this.currentCamPos.copy(eyePos);
+            this.camera.position.copy(eyePos);
+            if (this.camShake > 0.001) {
+                this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.4;
+                this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.4;
+                this.camShake = Math.max(0, this.camShake - dt * 1.4);
+            }
+            const lookTarget = eyePos.clone().addScaledVector(lookDir, 25);
+            this.currentCamLook.copy(lookTarget);
+            this.camera.lookAt(lookTarget);
             return;
         }
 
