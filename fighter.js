@@ -51,7 +51,7 @@ export class Fighter {
         this.damageMult = config.damageMult || 1.0;
         this.config = config;
 
-        this.position = new THREE.Vector3(config.x || 0, 0, config.z || 0);
+        this.position = new THREE.Vector3(config.x || 0, config.y || 0, config.z || 0);
         this.velocity = new THREE.Vector3();
         this.rotationY = config.rotY || 0;
         this.targetRotationY = this.rotationY;
@@ -683,6 +683,9 @@ export class Fighter {
             this.velocity.multiplyScalar(Math.max(0, 1 - damping * dt));
 
             if (arenaBounds) {
+                if (typeof arenaBounds.y === 'number') {
+                    this.position.y = arenaBounds.y;
+                }
                 this.position.x = THREE.MathUtils.clamp(this.position.x, arenaBounds.minX, arenaBounds.maxX);
                 this.position.z = THREE.MathUtils.clamp(this.position.z, arenaBounds.minZ, arenaBounds.maxZ);
                 if (arenaBounds.obstacles) {
@@ -794,6 +797,7 @@ export class Fighter {
 
         this.ragdollVel.y -= 19.6 * dt;
         this.position.x += this.ragdollVel.x * dt;
+        this.position.y = Math.max(0, this.position.y + this.ragdollVel.y * dt);
         this.position.z += this.ragdollVel.z * dt;
 
         if (arenaBounds) {
@@ -801,8 +805,7 @@ export class Fighter {
             this.position.z = THREE.MathUtils.clamp(this.position.z, arenaBounds.minZ, arenaBounds.maxZ);
         }
 
-        this.root.position.x = this.position.x;
-        this.root.position.z = this.position.z;
+        this.root.position.copy(this.position);
 
         const t = Math.min(1, this.stateTimer * 2.6);
 
