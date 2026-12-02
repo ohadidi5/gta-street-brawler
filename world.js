@@ -242,30 +242,42 @@ export class LosSantosWorld {
         const group = new THREE.Group();
         group.position.set(0, 0, 11.0);
 
-        // Transparent armored glass wall so player can see & shoot directly through it
-        this.wallMaterial = new THREE.MeshPhysicalMaterial({
+        // Crystal-clear transparent glass wall (no glaring envMap reflections blocking enemy visibility)
+        this.wallMaterial = new THREE.MeshBasicMaterial({
             color: 0x38bdf8,
             transparent: true,
-            opacity: 0.20,
-            roughness: 0.08,
-            metalness: 0.12,
+            opacity: 0.08,
             depthWrite: false,
-            side: THREE.DoubleSide
+            side: THREE.FrontSide
         });
 
-        // Main transparent armored glass wall body (14m wide, 3.2m tall, 2.4m deep)
-        const mainWall = new THREE.Mesh(new THREE.BoxGeometry(14, 3.2, 2.4), this.wallMaterial);
-        mainWall.position.set(0, 1.6, 0);
-        group.add(mainWall);
+        const edgeMat = new THREE.LineBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.45
+        });
 
-        // Transparent glass top deck so player sees bots right below their feet
-        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.12, 2.5), this.wallMaterial);
+        // Main crystal-clear glass wall body (14m wide, 3.2m tall, 2.4m deep)
+        const mainGeo = new THREE.BoxGeometry(14, 3.2, 2.4);
+        const mainWall = new THREE.Mesh(mainGeo, this.wallMaterial);
+        mainWall.position.set(0, 1.6, 0);
+        mainWall.renderOrder = 20;
+        const mainEdges = new THREE.LineSegments(new THREE.EdgesGeometry(mainGeo), edgeMat);
+        mainEdges.position.copy(mainWall.position);
+        group.add(mainWall, mainEdges);
+
+        // Crystal-clear glass top deck so player sees bots right below their feet
+        const topGeo = new THREE.BoxGeometry(14.2, 0.08, 2.5);
+        const topDeck = new THREE.Mesh(topGeo, this.wallMaterial);
         topDeck.position.set(0, 3.2, 0);
+        topDeck.renderOrder = 20;
         group.add(topDeck);
 
-        // Transparent low front glass parapet
-        const frontParapet = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.42, 0.14), this.wallMaterial);
-        frontParapet.position.set(0, 3.45, -1.18);
+        // Crystal-clear low front glass parapet
+        const parapetGeo = new THREE.BoxGeometry(14.2, 0.36, 0.10);
+        const frontParapet = new THREE.Mesh(parapetGeo, this.wallMaterial);
+        frontParapet.position.set(0, 3.42, -1.18);
+        frontParapet.renderOrder = 20;
         group.add(frontParapet);
 
         // Thin steel edge framing so the transparent wall boundaries remain crisp
@@ -298,14 +310,13 @@ export class LosSantosWorld {
     updateWallDamageVisual(hpRatio) {
         if (!this.wallMaterial || !this.defenseWallGroup) return;
         const dmg = 1 - THREE.MathUtils.clamp(hpRatio, 0, 1);
-        // Shift transparent glass tint from cool cyan toward warning red as HP drops
+        // Shift crystal glass tint from cool cyan toward warning red while keeping enemies clearly visible
         this.wallMaterial.color.setRGB(
             THREE.MathUtils.lerp(0.22, 0.95, dmg),
             THREE.MathUtils.lerp(0.74, 0.15, dmg),
             THREE.MathUtils.lerp(0.97, 0.15, dmg)
         );
-        this.wallMaterial.opacity = THREE.MathUtils.lerp(0.20, 0.36, dmg);
-        this.wallMaterial.emissive.setRGB(dmg * 0.4, 0, 0);
+        this.wallMaterial.opacity = THREE.MathUtils.lerp(0.08, 0.22, dmg);
     }
 
     collapseDefenseWall() {
