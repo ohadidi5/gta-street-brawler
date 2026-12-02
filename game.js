@@ -486,21 +486,59 @@ class GTAStreetBrawlerGame {
             btnAim.addEventListener('touchstart', handleAim, { passive: false });
             btnAim.addEventListener('click', handleAim);
         }
-        if (btnBlock) {
-            const startBlock = (e) => {
-                if (e) { e.preventDefault(); e.stopPropagation(); }
-                this.sound.init();
-                if (this.player) { this.player.state = 'block'; this.player.stateTimer = 0; }
-            };
-            const stopBlock = (e) => {
-                if (e) { e.preventDefault(); e.stopPropagation(); }
-                if (this.player && this.player.state === 'block') { this.player.state = 'idle'; }
-            };
-            btnBlock.addEventListener('touchstart', startBlock, { passive: false });
-            btnBlock.addEventListener('touchend', stopBlock, { passive: false });
-            btnBlock.addEventListener('mousedown', startBlock);
-            btnBlock.addEventListener('mouseup', stopBlock);
-        }
+
+        // Touch drag on screen to aim camera/crosshair on mobile
+        let camTouchId = null;
+        let lastCamX = 0;
+        let lastCamY = 0;
+        const canvasEl = this.renderer.domElement;
+
+        canvasEl.addEventListener('touchstart', (e) => {
+            if (!this.isRunning || this.isGameOver) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (camTouchId === null) {
+                    camTouchId = t.identifier;
+                    lastCamX = t.clientX;
+                    lastCamY = t.clientY;
+                    break;
+                }
+            }
+        }, { passive: true });
+
+        canvasEl.addEventListener('touchmove', (e) => {
+            if (camTouchId === null || !this.isRunning || this.isGameOver) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === camTouchId) {
+                    const dx = t.clientX - lastCamX;
+                    const dy = t.clientY - lastCamY;
+                    lastCamX = t.clientX;
+                    lastCamY = t.clientY;
+                    const sens = this.isAimingScope ? 0.0022 : 0.0045;
+                    this.camYaw -= dx * sens;
+                    this.camPitch = THREE.MathUtils.clamp(
+                        this.camPitch + dy * sens * 0.8,
+                        -0.18,
+                        0.85
+                    );
+                    e.preventDefault();
+                    break;
+                }
+            }
+        }, { passive: false });
+
+        const endCamTouch = (e) => {
+            if (camTouchId === null) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === camTouchId) {
+                    camTouchId = null;
+                    break;
+                }
+            }
+        };
+        canvasEl.addEventListener('touchend', endCamTouch);
+        canvasEl.addEventListener('touchcancel', endCamTouch);
     }
 
     cycleCameraMode() {
