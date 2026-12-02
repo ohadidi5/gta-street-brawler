@@ -1383,7 +1383,7 @@ class GTAStreetBrawlerGame {
                 if (pt.isBlood) {
                     // When blood droplet hits the floor, turn it into an expanding glossy blood puddle!
                     if (pt.canMakePuddle) {
-                        this.world.addBloodDecal(pt.mesh.position, 0.55 + Math.random() * 0.45);
+                        this.world.addBloodDecal(pt.mesh.position, 0.85 + Math.random() * 0.55);
                     }
                     this.scene.remove(pt.mesh);
                     this.particles.splice(i, 1);
