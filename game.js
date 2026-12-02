@@ -371,12 +371,13 @@ class GTAStreetBrawlerGame {
 
         window.addEventListener('mousemove', (e) => {
             if (!this.isRunning || this.isGameOver) return;
-            if (this.isPointerLocked || e.buttons === 1) {
-                this.camYaw -= e.movementX * 0.0028;
+            if (this.isPointerLocked || e.buttons === 1 || this.isAimingScope) {
+                const sens = this.isAimingScope ? 0.0020 : 0.0028;
+                this.camYaw -= e.movementX * sens;
                 this.camPitch = THREE.MathUtils.clamp(
-                    this.camPitch + e.movementY * 0.0022,
-                    -0.35,
-                    1.22
+                    this.camPitch + e.movementY * sens * 0.85,
+                    -0.45,
+                    1.48 // Steep downward aim to snipe bots directly below the wall
                 );
             }
         });
@@ -575,8 +576,8 @@ class GTAStreetBrawlerGame {
                     this.camYaw -= dx * sens;
                     this.camPitch = THREE.MathUtils.clamp(
                         this.camPitch + dy * sens * 0.8,
-                        -0.35,
-                        1.22
+                        -0.45,
+                        1.48
                     );
                     e.preventDefault();
                     break;
