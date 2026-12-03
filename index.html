@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261203_v44";
+            const BUILD_VERSION = "20261203_v45";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -121,6 +121,7 @@
                 <div id="weapon-icon">🔫</div>
                 <div id="weapon-info">
                     <div id="weapon-name">רובה סער (ASSAULT RIFLE)</div>
+                    <div id="weapon-ammo-badge">תחמושת: ∞ (אין סוף)</div>
                     <div id="weapon-durability-wrap" class="hidden">
                         <div id="weapon-durability-fill"></div>
                     </div>
