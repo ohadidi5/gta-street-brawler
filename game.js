@@ -49,7 +49,7 @@ const UnityHDRPGradeShader = {
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js?v=45';
-import { LosSantosWorld } from './world.js';
+import { LosSantosWorld } from './world.js?v=47';
 import { SoundEngine } from './audio.js';
 
 class GTAStreetBrawlerGame {
@@ -155,6 +155,8 @@ class GTAStreetBrawlerGame {
             this.activeAbilities = this.activeAbilities.slice(-maxAb);
         }
         this.hasDoubleRifle = localStorage.getItem('gta_brawler_double_rifle') === 'true';
+        this.hasCannon = localStorage.getItem('gta_brawler_cannon') === 'true';
+        this.cannonTimer = 0;
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -191,6 +193,7 @@ class GTAStreetBrawlerGame {
         this.radarCtx = this.radarCanvas ? this.radarCanvas.getContext('2d') : null;
 
         this.setupPlayer();
+        this.world.setCannonVisible(this.hasCannon);
         this.bindEvents();
         this.spawnWave(1);
 
@@ -505,9 +508,11 @@ class GTAStreetBrawlerGame {
         const buyStunBtn = document.getElementById('btn-buy-stun');
         const buyDoubleRifleBtn = document.getElementById('btn-buy-double-rifle');
         const buyArmorBtn = document.getElementById('btn-buy-armor');
+        const buyCannonBtn = document.getElementById('btn-buy-cannon');
         const tabAbilitiesBtn = document.getElementById('tab-abilities');
         const tabWeaponsBtn = document.getElementById('tab-weapons');
         const tabArmorsBtn = document.getElementById('tab-armors');
+        const tabCannonsBtn = document.getElementById('tab-cannons');
 
         const handleOpenShop = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
@@ -588,16 +593,35 @@ class GTAStreetBrawlerGame {
                 this.updateHUD();
             }
         };
+        const handleBuyCannon = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            if (!this.hasCannon && this.cash >= 400) {
+                this.cash -= 400;
+                this.hasCannon = true;
+                this.cannonTimer = 0.85; // Fires almost immediately after purchase
+                this.world.setCannonVisible(true);
+                try {
+                    localStorage.setItem('gta_brawler_coins', String(this.cash));
+                    localStorage.setItem('gta_brawler_cannon', 'true');
+                } catch (_) {}
+                this.sound.playBlock(true);
+                this.updateShopUI();
+                this.updateHUD();
+            }
+        };
         const switchShopTab = (tab) => {
             const abPanel = document.getElementById('shop-tab-abilities');
             const wpPanel = document.getElementById('shop-tab-weapons');
             const arPanel = document.getElementById('shop-tab-armors');
+            const cnPanel = document.getElementById('shop-tab-cannons');
             abPanel?.classList.toggle('hidden', tab !== 'abilities');
             wpPanel?.classList.toggle('hidden', tab !== 'weapons');
             arPanel?.classList.toggle('hidden', tab !== 'armors');
+            cnPanel?.classList.toggle('hidden', tab !== 'cannons');
             tabAbilitiesBtn?.classList.toggle('active', tab === 'abilities');
             tabWeaponsBtn?.classList.toggle('active', tab === 'weapons');
             tabArmorsBtn?.classList.toggle('active', tab === 'armors');
+            tabCannonsBtn?.classList.toggle('active', tab === 'cannons');
         };
 
         for (const btn of [openShopBtn, startShopBtn, gameoverShopBtn]) {
@@ -626,6 +650,10 @@ class GTAStreetBrawlerGame {
             buyArmorBtn.addEventListener('click', handleBuyArmor);
             buyArmorBtn.addEventListener('touchstart', handleBuyArmor, { passive: false });
         }
+        if (buyCannonBtn) {
+            buyCannonBtn.addEventListener('click', handleBuyCannon);
+            buyCannonBtn.addEventListener('touchstart', handleBuyCannon, { passive: false });
+        }
         if (tabAbilitiesBtn) {
             tabAbilitiesBtn.addEventListener('click', () => switchShopTab('abilities'));
             tabAbilitiesBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchShopTab('abilities'); }, { passive: false });
@@ -637,6 +665,10 @@ class GTAStreetBrawlerGame {
         if (tabArmorsBtn) {
             tabArmorsBtn.addEventListener('click', () => switchShopTab('armors'));
             tabArmorsBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchShopTab('armors'); }, { passive: false });
+        }
+        if (tabCannonsBtn) {
+            tabCannonsBtn.addEventListener('click', () => switchShopTab('cannons'));
+            tabCannonsBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchShopTab('cannons'); }, { passive: false });
         }
 
         // Mobile Touch Joystick and Action Buttons
@@ -1591,6 +1623,18 @@ class GTAStreetBrawlerGame {
                 buyArmorBtn.disabled = this.cash < 300;
             }
         }
+        const buyCannonBtn = document.getElementById('btn-buy-cannon');
+        if (buyCannonBtn) {
+            if (this.hasCannon) {
+                buyCannonBtn.textContent = 'נרכש ✓';
+                buyCannonBtn.disabled = true;
+                buyCannonBtn.classList.add('owned');
+            } else {
+                buyCannonBtn.classList.remove('owned');
+                buyCannonBtn.textContent = this.cash >= 400 ? 'קנה (400 🪙)' : 'חסר מטבעות (400 🪙)';
+                buyCannonBtn.disabled = this.cash < 400;
+            }
+        }
     }
 
     spawnBounceArc(posA, posB) {
@@ -2113,6 +2157,67 @@ class GTAStreetBrawlerGame {
         ctx.restore();
     }
 
+    spawnCannonTracer(startPos, endPos) {
+        const curve = new THREE.LineCurve3(startPos, endPos);
+        const geo = new THREE.TubeGeometry(curve, 1, 0.028, 6, false);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
+        const beam = new THREE.Mesh(geo, mat);
+        this.scene.add(beam);
+        setTimeout(() => {
+            this.scene.remove(beam);
+            geo.dispose();
+            mat.dispose();
+        }, 90);
+    }
+
+    updateCannon(dt) {
+        if (!this.hasCannon || !this.world) return;
+        const cannonPos = this.world.getCannonWorldPos();
+
+        let nearestEnemy = null;
+        let bestDist = Infinity;
+        for (const bot of this.enemies) {
+            if (!bot || bot.state === 'dead') continue;
+            const d = bot.position.distanceTo(cannonPos);
+            if (d < bestDist) {
+                bestDist = d;
+                nearestEnemy = bot;
+            }
+        }
+
+        if (!nearestEnemy) {
+            this.cannonTimer = Math.min(this.cannonTimer, 0.99);
+            return;
+        }
+
+        const headPos = nearestEnemy.position.clone().add(new THREE.Vector3(0, 1.56 * (nearestEnemy.scale || 1), 0));
+        this.world.aimCannonAt(headPos);
+
+        this.cannonTimer += dt;
+        if (this.cannonTimer >= 1.0) {
+            this.cannonTimer -= 1.0;
+            this.world.triggerCannonRecoil();
+            this.sound.playGunshot();
+
+            const muzzlePos = this.world.getCannonMuzzleWorldPos();
+            this.spawnSparks(muzzlePos, 8, 0xfbbf24);
+            this.spawnCannonTracer(muzzlePos, headPos);
+
+            const dmg = 48 * 2.0; // 100% Headshot
+            const kb = new THREE.Vector3().subVectors(nearestEnemy.position, cannonPos).setY(0).normalize().multiplyScalar(6.2);
+            const res = nearestEnemy.applyDamage(dmg, kb, { knockdown: false, guardBreak: true });
+
+            if (res.hit) {
+                this.spawnBloodSpray(headPos, kb, 12);
+                const label = res.killed ? `🎯 HEADSHOT KO! -${res.damageDealt}` : `🎯 HEADSHOT! -${res.damageDealt}`;
+                this.spawnFloatingMarker(nearestEnemy.position, label, 'crit');
+                if (res.killed) {
+                    this.onEnemyKilled(nearestEnemy);
+                }
+            }
+        }
+    }
+
     animate() {
         requestAnimationFrame(() => this.animate());
 
@@ -2153,6 +2258,7 @@ class GTAStreetBrawlerGame {
             if (!this.isGameOver && !this.isShopOpen) {
                 this.updatePlayerControl(dt);
                 this.updateEnemiesAI(dt);
+                this.updateCannon(dt);
                 this.resolveCombatHits();
             }
 
