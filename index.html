@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261203_v45";
+            const BUILD_VERSION = "20261203_v46";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -226,10 +226,11 @@
             <div class="shop-tabs">
                 <button id="tab-abilities" class="shop-tab-btn active">⚡ יכולות</button>
                 <button id="tab-weapons" class="shop-tab-btn">🔫 חנות נשקים</button>
+                <button id="tab-armors" class="shop-tab-btn">🛡️ שריונות</button>
             </div>
 
             <div id="shop-tab-abilities" class="shop-items">
-                <div class="shop-note">⚠️ ניתן להפעיל יכולת אחת בלבד בכל פעם</div>
+                <div id="shop-abilities-note" class="shop-note">⚠️ ניתן להפעיל יכולת אחת בלבד בכל פעם</div>
                 <div class="shop-item-card">
                     <div class="shop-item-icon">⚡</div>
                     <div class="shop-item-info">
@@ -256,6 +257,17 @@
                         <p>כל לחיצה יורה 2 כדורים ברצף במקום כדור אחד, ומבזבזת כדור אחד בלבד!</p>
                     </div>
                     <button id="btn-buy-double-rifle" class="shop-buy-btn">קנה (350 🪙)</button>
+                </div>
+            </div>
+
+            <div id="shop-tab-armors" class="shop-items hidden">
+                <div class="shop-item-card armor-card">
+                    <div class="shop-item-icon">🛡️</div>
+                    <div class="shop-item-info">
+                        <h3>שיריון</h3>
+                        <p>מאפשר לך להפעיל 2 יכולות במקביל במקום יכולת אחת בלבד!</p>
+                    </div>
+                    <button id="btn-buy-armor" class="shop-buy-btn">קנה (300 🪙)</button>
                 </div>
             </div>
 
