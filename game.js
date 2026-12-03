@@ -1708,12 +1708,23 @@ class GTAStreetBrawlerGame {
 
             this.currentCamPos.copy(eyePos);
             this.camera.position.copy(eyePos);
-            if (this.camShake > 0.001) {
-                this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.55;
-                this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.55;
-                this.camShake = Math.max(0, this.camShake - dt * 2.2);
-            }
             const lookTarget = eyePos.clone().addScaledVector(lookDir, 25);
+
+            const lensEl = document.querySelector('#scope-overlay .scope-lens');
+            if (this.camShake > 0.001) {
+                // Real angular recoil kick on lookTarget + subtle scope lens shake
+                lookTarget.x += (Math.random() - 0.5) * this.camShake * 3.4;
+                lookTarget.y += (Math.random() * 0.8 + 0.2) * this.camShake * 2.8;
+                if (lensEl) {
+                    const sx = (Math.random() - 0.5) * this.camShake * 65;
+                    const sy = -Math.random() * this.camShake * 55;
+                    lensEl.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+                }
+                this.camShake = Math.max(0, this.camShake - dt * 1.6);
+            } else if (lensEl) {
+                lensEl.style.transform = 'translate(0px, 0px)';
+            }
+
             this.currentCamLook.copy(lookTarget);
             this.camera.lookAt(lookTarget);
             return;
