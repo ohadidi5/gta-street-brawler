@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261203_v46";
+            const BUILD_VERSION = "20261203_v47";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -227,6 +227,7 @@
                 <button id="tab-abilities" class="shop-tab-btn active">⚡ יכולות</button>
                 <button id="tab-weapons" class="shop-tab-btn">🔫 חנות נשקים</button>
                 <button id="tab-armors" class="shop-tab-btn">🛡️ שריונות</button>
+                <button id="tab-cannons" class="shop-tab-btn">🎯 תותחים</button>
             </div>
 
             <div id="shop-tab-abilities" class="shop-items">
@@ -268,6 +269,17 @@
                         <p>מאפשר לך להפעיל 2 יכולות במקביל במקום יכולת אחת בלבד!</p>
                     </div>
                     <button id="btn-buy-armor" class="shop-buy-btn">קנה (300 🪙)</button>
+                </div>
+            </div>
+
+            <div id="shop-tab-cannons" class="shop-items hidden">
+                <div class="shop-item-card cannon-card">
+                    <div class="shop-item-icon">🎯</div>
+                    <div class="shop-item-info">
+                        <h3>תותח</h3>
+                        <p>מוצב אוטומטית על החומה שלך ויורה כל שנייה כדור אחד לראש של האויב הכי קרוב אליו ב-100% פגיעה!</p>
+                    </div>
+                    <button id="btn-buy-cannon" class="shop-buy-btn">קנה (400 🪙)</button>
                 </div>
             </div>
 
