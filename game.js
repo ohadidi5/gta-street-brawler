@@ -48,7 +48,7 @@ const UnityHDRPGradeShader = {
 };
 
 import { ProceduralTextures } from './textures.js';
-import { Fighter } from './fighter.js';
+import { Fighter } from './fighter.js?v=44';
 import { LosSantosWorld } from './world.js';
 import { SoundEngine } from './audio.js';
 
@@ -2042,7 +2042,9 @@ class GTAStreetBrawlerGame {
     animate() {
         requestAnimationFrame(() => this.animate());
 
-        const rawDt = Math.min(0.05, this.clock.getDelta());
+        const delta = this.clock.getDelta();
+        const rawDt = Math.min(0.05, delta);
+        const realDt = Math.min(0.25, delta);
         this.elapsedTime += rawDt;
 
         // Hit-Stop micro-freeze on heavy punches
@@ -2087,12 +2089,12 @@ class GTAStreetBrawlerGame {
 
             if (!this.isShopOpen) {
                 // Update player on defense wall (or falling to street if game over), active enemies, and ragdoll corpses
-                this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds, rawDt);
+                this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds, realDt);
 
                 let aliveEnemies = 0;
                 for (let i = this.enemies.length - 1; i >= 0; i--) {
                     const e = this.enemies[i];
-                    e.update(dt, this.world.bounds, rawDt);
+                    e.update(dt, this.world.bounds, realDt);
                     if (e.state !== 'dead') {
                         aliveEnemies++;
                     } else {
