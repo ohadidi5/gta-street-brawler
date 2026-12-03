@@ -230,6 +230,10 @@ class GTAStreetBrawlerGame {
             const jitterZ = sp[1] + (Math.random() - 0.5) * 3;
 
             const botConfig = this.createBotArchetype(waveNum, i, jitterX, jitterZ);
+            // +12% enemy movement speed and +12% enemy HP per wave
+            const waveMult = Math.pow(1.12, waveNum - 1);
+            botConfig.maxHp = Math.round(botConfig.maxHp * waveMult);
+            botConfig.speed = botConfig.speed * waveMult;
             const enemy = new Fighter(this.scene, botConfig, this.textures.clothNormal);
             enemy.wallSlotX = ((i + 0.5) / totalBots - 0.5) * 11.0 + (Math.random() - 0.5) * 1.2;
             this.enemies.push(enemy);
@@ -264,7 +268,7 @@ class GTAStreetBrawlerGame {
                 archetype: 'swat',
                 x, z,
                 scale: 1.06,
-                maxHp: 145 + waveNum * 12,
+                maxHp: 145,
                 speed: 5.2,
                 damageMult: 1.25,
                 skinColor,
@@ -280,7 +284,7 @@ class GTAStreetBrawlerGame {
                 archetype: 'tank',
                 x, z,
                 scale: 1.16,
-                maxHp: 165 + waveNum * 15,
+                maxHp: 165,
                 speed: 4.1,
                 damageMult: 1.35,
                 skinColor,
@@ -296,7 +300,7 @@ class GTAStreetBrawlerGame {
                 archetype: 'weapon',
                 x, z,
                 scale: 1.0,
-                maxHp: 95 + waveNum * 10,
+                maxHp: 95,
                 speed: 5.5,
                 damageMult: 1.15,
                 skinColor,
@@ -314,7 +318,7 @@ class GTAStreetBrawlerGame {
             archetype: index % 2 === 0 ? 'brawler' : 'rusher',
             x, z,
             scale: 1.0,
-            maxHp: 85 + waveNum * 10,
+            maxHp: 85,
             speed: index % 2 === 0 ? 4.9 : 5.7,
             damageMult: 1.0 + waveNum * 0.05,
             skinColor,
