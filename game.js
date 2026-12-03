@@ -235,10 +235,11 @@ class GTAStreetBrawlerGame {
             const jitterZ = sp[1] + (Math.random() - 0.5) * 3;
 
             const botConfig = this.createBotArchetype(waveNum, i, jitterX, jitterZ);
-            // +12% enemy movement speed and +12% enemy HP per wave
-            const waveMult = Math.pow(1.12, waveNum - 1);
-            botConfig.maxHp = Math.round(botConfig.maxHp * waveMult);
-            botConfig.speed = botConfig.speed * waveMult;
+            // +12% enemy HP per wave, +7% enemy movement speed per wave
+            const hpWaveMult = Math.pow(1.12, waveNum - 1);
+            const speedWaveMult = Math.pow(1.07, waveNum - 1);
+            botConfig.maxHp = Math.round(botConfig.maxHp * hpWaveMult);
+            botConfig.speed = botConfig.speed * speedWaveMult;
             const enemy = new Fighter(this.scene, botConfig, this.textures.clothNormal);
             enemy.wallSlotX = ((i + 0.5) / totalBots - 0.5) * 11.0 + (Math.random() - 0.5) * 1.2;
             this.enemies.push(enemy);
