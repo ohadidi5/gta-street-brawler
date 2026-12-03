@@ -48,7 +48,7 @@ const UnityHDRPGradeShader = {
 };
 
 import { ProceduralTextures } from './textures.js';
-import { Fighter } from './fighter.js?v=44';
+import { Fighter } from './fighter.js?v=45';
 import { LosSantosWorld } from './world.js';
 import { SoundEngine } from './audio.js';
 
@@ -1862,12 +1862,14 @@ class GTAStreetBrawlerGame {
     updateWeaponHUD(customName) {
         const iconEl = document.getElementById('weapon-icon');
         const nameEl = document.getElementById('weapon-name');
+        const ammoEl = document.getElementById('weapon-ammo-badge');
         const durWrap = document.getElementById('weapon-durability-wrap');
         const durFill = document.getElementById('weapon-durability-fill');
 
         if (!this.player || !this.player.weapon) {
             iconEl.textContent = '🔫';
-            nameEl.textContent = 'רובה סער (ASSAULT RIFLE)';
+            nameEl.textContent = this.hasDoubleRifle ? 'רובה כפול (DOUBLE RIFLE)' : 'רובה סער (ASSAULT RIFLE)';
+            if (ammoEl) ammoEl.classList.remove('hidden');
             durWrap.classList.add('hidden');
             return;
         }
@@ -1882,8 +1884,14 @@ class GTAStreetBrawlerGame {
         };
         iconEl.textContent = icons[w.type] || '🏏';
         nameEl.textContent = customName || names[w.type];
-        durWrap.classList.remove('hidden');
-        durFill.style.width = `${Math.max(0, (w.durability / w.maxDurability) * 100)}%`;
+        if (w.type === 'rifle') {
+            if (ammoEl) ammoEl.classList.remove('hidden');
+            durWrap.classList.add('hidden');
+        } else {
+            if (ammoEl) ammoEl.classList.add('hidden');
+            durWrap.classList.remove('hidden');
+            durFill.style.width = `${Math.max(0, (w.durability / w.maxDurability) * 100)}%`;
+        }
     }
 
     updateHUD() {
