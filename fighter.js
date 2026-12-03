@@ -70,7 +70,7 @@ export class Fighter {
 
         this.aiDecisionTimer = 0;
         this.strafeSign = Math.random() < 0.5 ? 1 : -1;
-        this.frostTimer = 0;
+        this.stunTimer = 0;
 
         this.ragdollVel = new THREE.Vector3();
         this.ragdollAngular = new THREE.Vector3();
@@ -614,10 +614,15 @@ export class Fighter {
         return { hit: true, killed: false, damageDealt: Math.round(amount) };
     }
 
-    applyFrost(duration = 0.8) {
-        this.frostTimer = Math.max(this.frostTimer, duration);
+    applyStun(duration = 1.6) {
+        this.stunTimer = Math.max(this.stunTimer, duration);
+        if (this.state !== 'dead') {
+            this.state = 'hitstun';
+            this.stateTimer = 0;
+            this.currentAttack = null;
+        }
         if (this.materials.topMat && this.materials.topMat.emissive) {
-            this.materials.topMat.emissive.setHex(0x0284c7);
+            this.materials.topMat.emissive.setHex(0x7e22ce);
         }
     }
 
@@ -635,19 +640,19 @@ export class Fighter {
     }
 
     update(dt, arenaBounds) {
-        this.animTime += dt;
-
-        if (this.frostTimer > 0) {
-            this.frostTimer -= dt;
-            if (this.frostTimer <= 0) {
-                this.frostTimer = 0;
+        if (this.stunTimer > 0) {
+            this.stunTimer -= dt;
+            if (this.stunTimer <= 0) {
+                this.stunTimer = 0;
                 if (this.materials.topMat && this.materials.topMat.emissive) {
                     this.materials.topMat.emissive.setHex(0x000000);
                 }
             }
+        } else {
+            this.animTime += dt;
         }
 
-        if (this.state !== 'dead' && this.state !== 'knockdown') {
+        if (this.state !== 'dead' && this.state !== 'knockdown' && this.stunTimer <= 0) {
             let diff = this.targetRotationY - this.rotationY;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
@@ -678,7 +683,7 @@ export class Fighter {
                 this.stateTimer = 0;
             }
         } else if (this.state === 'hitstun') {
-            if (this.stateTimer >= 0.34) {
+            if (this.stateTimer >= 0.34 && this.stunTimer <= 0) {
                 this.state = 'idle';
                 this.stateTimer = 0;
             }
