@@ -70,6 +70,7 @@ export class Fighter {
 
         this.aiDecisionTimer = 0;
         this.strafeSign = Math.random() < 0.5 ? 1 : -1;
+        this.frostTimer = 0;
 
         this.ragdollVel = new THREE.Vector3();
         this.ragdollAngular = new THREE.Vector3();
@@ -612,6 +613,13 @@ export class Fighter {
         return { hit: true, killed: false, damageDealt: Math.round(amount) };
     }
 
+    applyFrost(duration = 0.8) {
+        this.frostTimer = Math.max(this.frostTimer, duration);
+        if (this.materials.topMat && this.materials.topMat.emissive) {
+            this.materials.topMat.emissive.setHex(0x0284c7);
+        }
+    }
+
     enterRagdollDeath(impulse) {
         this.state = 'dead';
         this.stateTimer = 0;
@@ -627,6 +635,16 @@ export class Fighter {
 
     update(dt, arenaBounds) {
         this.animTime += dt;
+
+        if (this.frostTimer > 0) {
+            this.frostTimer -= dt;
+            if (this.frostTimer <= 0) {
+                this.frostTimer = 0;
+                if (this.materials.topMat && this.materials.topMat.emissive) {
+                    this.materials.topMat.emissive.setHex(0x000000);
+                }
+            }
+        }
 
         if (this.state !== 'dead' && this.state !== 'knockdown') {
             let diff = this.targetRotationY - this.rotationY;
