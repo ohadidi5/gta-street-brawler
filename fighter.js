@@ -666,9 +666,9 @@ export class Fighter {
         this.ragdollSettled = false;
     }
 
-    update(dt, arenaBounds) {
+    update(dt, arenaBounds, rawDt = dt) {
         if (this.stunTimer > 0) {
-            this.stunTimer -= dt;
+            this.stunTimer -= rawDt;
             if (this.stunTimer <= 0) {
                 this.stunTimer = 0;
                 this.setStunGray(false);
