@@ -452,7 +452,7 @@ export class Fighter {
                 knockdown: true,
                 guardBreak: true,
                 limb: 'fistR',
-                staminaCost: 5,
+                staminaCost: 0,
                 lunge: 0.0,
                 isGun: true
             },
