@@ -956,6 +956,37 @@ kbd {
     font-weight: 900;
 }
 
+.shop-tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.shop-tab-btn {
+    flex: 1;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #cbd5e1;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 6px;
+    font-family: 'Heebo', sans-serif;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.14s;
+}
+
+.shop-tab-btn.active {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #000;
+    border-color: rgba(255, 255, 255, 0.65);
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.45);
+}
+
+.shop-item-card.weapon-card {
+    border-right-color: #ef4444;
+}
+
 .shop-items {
     display: flex;
     flex-direction: column;
