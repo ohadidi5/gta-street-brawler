@@ -127,6 +127,7 @@ class GTAStreetBrawlerGame {
         this.wallMaxHp = 300;
         this.wallHp = 300;
         this.wave = 1;
+        this.bestWave = parseInt(localStorage.getItem('gta_brawler_best_wave') || '1', 10) || 1;
         this.kills = 0;
         this.cash = parseInt(localStorage.getItem('gta_brawler_coins') || '0', 10) || 0;
         this.isShopOpen = false;
@@ -198,6 +199,10 @@ class GTAStreetBrawlerGame {
 
     spawnWave(waveNum) {
         this.wave = waveNum;
+        if (this.wave > this.bestWave) {
+            this.bestWave = this.wave;
+            try { localStorage.setItem('gta_brawler_best_wave', String(this.bestWave)); } catch (_) {}
+        }
         this.wantedLevel = Math.min(5, Math.ceil(waveNum / 1.5));
         this.updateWantedStars();
 
@@ -1388,6 +1393,7 @@ class GTAStreetBrawlerGame {
         this.rageActive = false;
         this.rageCharge = 35;
         this.wave = 1;
+        this.bestWave = parseInt(localStorage.getItem('gta_brawler_best_wave') || '1', 10) || 1;
         this.kills = 0;
         this.combo = 0;
         this.maxCombo = 0;
@@ -1672,6 +1678,8 @@ class GTAStreetBrawlerGame {
         document.getElementById('cash-value').textContent = this.cash.toLocaleString();
         document.getElementById('wave-number').textContent = this.wave;
         document.getElementById('kills-number').textContent = this.kills;
+        const bestWaveEl = document.getElementById('best-wave-value');
+        if (bestWaveEl) bestWaveEl.textContent = this.bestWave;
 
         const openShopBtn = document.getElementById('btn-open-shop');
         if (openShopBtn) {
