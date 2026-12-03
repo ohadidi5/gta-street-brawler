@@ -602,7 +602,8 @@ export class Fighter {
             return { hit: true, killed: true, damageDealt: Math.round(amount) };
         }
 
-        if (options.knockdown) {
+        // Enemies stay on their feet (hitstun) unless they are killed
+        if (options.knockdown && this.isPlayer) {
             this.state = 'knockdown';
             this.stateTimer = 0;
         } else {
