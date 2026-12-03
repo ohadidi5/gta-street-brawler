@@ -132,6 +132,7 @@ class GTAStreetBrawlerGame {
         this.cash = parseInt(localStorage.getItem('gta_brawler_coins') || '0', 10) || 0;
         this.isShopOpen = false;
         this.hasBouncingHit = localStorage.getItem('gta_brawler_bounce') === 'true';
+        this.hasDoubleRifle = localStorage.getItem('gta_brawler_double_rifle') === 'true';
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -479,6 +480,9 @@ class GTAStreetBrawlerGame {
         const gameoverShopBtn = document.getElementById('btn-gameover-shop');
         const closeShopBtn = document.getElementById('btn-close-shop');
         const buyBounceBtn = document.getElementById('btn-buy-bounce');
+        const buyDoubleRifleBtn = document.getElementById('btn-buy-double-rifle');
+        const tabAbilitiesBtn = document.getElementById('tab-abilities');
+        const tabWeaponsBtn = document.getElementById('tab-weapons');
 
         const handleOpenShop = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
@@ -502,6 +506,36 @@ class GTAStreetBrawlerGame {
                 this.updateHUD();
             }
         };
+        const handleBuyDoubleRifle = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            if (!this.hasDoubleRifle && this.cash >= 350) {
+                this.cash -= 350;
+                this.hasDoubleRifle = true;
+                try {
+                    localStorage.setItem('gta_brawler_coins', String(this.cash));
+                    localStorage.setItem('gta_brawler_double_rifle', 'true');
+                } catch (_) {}
+                this.sound.playBlock(true);
+                this.updateShopUI();
+                this.updateWeaponHUD();
+                this.updateHUD();
+            }
+        };
+        const switchShopTab = (tab) => {
+            const abPanel = document.getElementById('shop-tab-abilities');
+            const wpPanel = document.getElementById('shop-tab-weapons');
+            if (tab === 'weapons') {
+                abPanel?.classList.add('hidden');
+                wpPanel?.classList.remove('hidden');
+                tabAbilitiesBtn?.classList.remove('active');
+                tabWeaponsBtn?.classList.add('active');
+            } else {
+                wpPanel?.classList.add('hidden');
+                abPanel?.classList.remove('hidden');
+                tabWeaponsBtn?.classList.remove('active');
+                tabAbilitiesBtn?.classList.add('active');
+            }
+        };
 
         for (const btn of [openShopBtn, startShopBtn, gameoverShopBtn]) {
             if (btn) {
@@ -516,6 +550,18 @@ class GTAStreetBrawlerGame {
         if (buyBounceBtn) {
             buyBounceBtn.addEventListener('click', handleBuyBounce);
             buyBounceBtn.addEventListener('touchstart', handleBuyBounce, { passive: false });
+        }
+        if (buyDoubleRifleBtn) {
+            buyDoubleRifleBtn.addEventListener('click', handleBuyDoubleRifle);
+            buyDoubleRifleBtn.addEventListener('touchstart', handleBuyDoubleRifle, { passive: false });
+        }
+        if (tabAbilitiesBtn) {
+            tabAbilitiesBtn.addEventListener('click', () => switchShopTab('abilities'));
+            tabAbilitiesBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchShopTab('abilities'); }, { passive: false });
+        }
+        if (tabWeaponsBtn) {
+            tabWeaponsBtn.addEventListener('click', () => switchShopTab('weapons'));
+            tabWeaponsBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchShopTab('weapons'); }, { passive: false });
         }
 
         // Mobile Touch Joystick and Action Buttons
@@ -826,6 +872,71 @@ class GTAStreetBrawlerGame {
             // If Crosshair is NOT on target, player fires a miss into the street!
             if (!crosshairTarget) {
                 this.spawnFloatingMarker(this.player.position, 'MISSED! (COULD NOT HIT)', '');
+            }
+
+            // Double Rifle: fires a 2nd bullet automatically on every click at 0 extra ammo cost!
+            if (this.hasDoubleRifle) {
+                setTimeout(() => {
+                    this.fireSecondDoubleRifleShot();
+                }, 95);
+            }
+        }
+    }
+
+    fireSecondDoubleRifleShot() {
+        if (!this.isRunning || this.isGameOver || this.isShopOpen) return;
+        if (!this.player || this.player.state === 'dead' || !this.isAimingScope) return;
+
+        const hitInfo = this.getCrosshairHitInfo();
+        const target = hitInfo ? hitInfo.enemy : null;
+        const isHeadshot = hitInfo ? hitInfo.isHead : false;
+
+        this.sound.playGunshot();
+        this.camShake = Math.min(0.45, this.camShake + 0.22);
+        this.spawnMuzzleFlash();
+
+        if (!target || target.state === 'dead') return;
+
+        let dmg = 48 * (this.rageActive ? 1.65 : 1.0) * (isHeadshot ? 2.0 : 1.0);
+        const dir = new THREE.Vector3().subVectors(target.position, this.player.position).setY(0).normalize();
+        const kb = dir.clone().multiplyScalar(6.2);
+        const res = target.applyDamage(dmg, kb, { knockdown: true, guardBreak: true });
+
+        if (!res.hit) return;
+        this.sound.playHit('heavy');
+        const bloodOrigin = target.position.clone().add(new THREE.Vector3(0, (isHeadshot ? 1.56 : 1.15) * (target.scale || 1), 0));
+        this.spawnBloodSpray(bloodOrigin, dir, 10);
+        this.world.addBloodDecal(target.position);
+
+        const label = isHeadshot
+            ? (res.killed ? `HEADSHOT x2! -${res.damageDealt}` : `HEADSHOT x2 -${res.damageDealt}`)
+            : `DOUBLE! -${res.damageDealt}`;
+        this.spawnFloatingMarker(target.position, label, 'crit');
+
+        if (res.killed) {
+            this.onEnemyKilled(target);
+        }
+
+        if (this.hasBouncingHit) {
+            let nearestBounce = null;
+            let bestBounceDist = 10.0;
+            for (const other of this.enemies) {
+                if (!other || other === target || other.state === 'dead') continue;
+                const bd = other.position.distanceTo(target.position);
+                if (bd < bestBounceDist) {
+                    bestBounceDist = bd;
+                    nearestBounce = other;
+                }
+            }
+            if (nearestBounce) {
+                this.spawnBounceArc(target.position, nearestBounce.position);
+                const kbB = new THREE.Vector3().subVectors(nearestBounce.position, target.position).setY(0).normalize().multiplyScalar(3.5);
+                const resB = nearestBounce.applyDamage(dmg * 0.5, kbB, { knockdown: false, guardBreak: true });
+                if (resB.hit) {
+                    this.spawnBloodSpray(nearestBounce.position.clone().add(new THREE.Vector3(0, 1.15, 0)), kbB, 8);
+                    this.spawnFloatingMarker(nearestBounce.position, `פגיעה מקפצת! -${resB.damageDealt}`, 'crit');
+                    if (resB.killed) this.onEnemyKilled(nearestBounce);
+                }
             }
         }
     }
@@ -1312,6 +1423,18 @@ class GTAStreetBrawlerGame {
                 buyBtn.disabled = this.cash < 150;
             }
         }
+        const buyDoubleBtn = document.getElementById('btn-buy-double-rifle');
+        if (buyDoubleBtn) {
+            if (this.hasDoubleRifle) {
+                buyDoubleBtn.textContent = 'נרכש ✓';
+                buyDoubleBtn.disabled = true;
+                buyDoubleBtn.classList.add('owned');
+            } else {
+                buyDoubleBtn.classList.remove('owned');
+                buyDoubleBtn.textContent = this.cash >= 350 ? 'קנה (350 🪙)' : 'חסר מטבעות (350 🪙)';
+                buyDoubleBtn.disabled = this.cash < 350;
+            }
+        }
     }
 
     spawnBounceArc(posA, posB) {
@@ -1651,7 +1774,7 @@ class GTAStreetBrawlerGame {
         const w = this.player.weapon;
         const icons = { rifle: '🔫', bat: '🏏', pipe: '🔧', knife: '🔪' };
         const names = {
-            rifle: 'רובה סער (ASSAULT RIFLE)',
+            rifle: this.hasDoubleRifle ? 'רובה כפול (DOUBLE RIFLE)' : 'רובה סער (ASSAULT RIFLE)',
             bat: 'אלת בייסבול מעץ (WOODEN BAT)',
             pipe: 'צינור פלדה כבד (STEEL PIPE)',
             knife: 'סכין קרב (COMBAT KNIFE)'
