@@ -305,6 +305,174 @@ export class LosSantosWorld {
 
         this.defenseWallGroup = group;
         this.scene.add(group);
+        this.buildWallCannon();
+    }
+
+    createCannonGunmetalTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+
+        // Dark brushed gunmetal base
+        ctx.fillStyle = '#242933';
+        ctx.fillRect(0, 0, 256, 256);
+
+        // Brushed metal streaks
+        for (let i = 0; i < 650; i++) {
+            const y = Math.random() * 256;
+            const alpha = 0.04 + Math.random() * 0.09;
+            ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+            ctx.fillRect(0, y, 256, 1 + Math.random() * 1.5);
+        }
+
+        // Armor panel seam & rivets
+        ctx.strokeStyle = 'rgba(10,12,16,0.75)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(8, 8, 240, 240);
+        ctx.fillStyle = '#64748b';
+        for (const rx of [22, 128, 234]) {
+            for (const ry of [22, 234]) {
+                ctx.beginPath();
+                ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Subtle orange/amber hazard trim strip
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(14, 198, 228, 12);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+    }
+
+    buildWallCannon() {
+        if (!this.defenseWallGroup) return;
+        const gunTex = this.createCannonGunmetalTexture();
+        const gunmetalMat = new THREE.MeshStandardMaterial({
+            map: gunTex,
+            color: 0x3b4252,
+            roughness: 0.28,
+            metalness: 0.90
+        });
+        const steelBaseMat = new THREE.MeshStandardMaterial({
+            map: gunTex,
+            color: 0x64748b,
+            roughness: 0.34,
+            metalness: 0.85
+        });
+        const brassMat = new THREE.MeshStandardMaterial({
+            color: 0xd97706,
+            roughness: 0.22,
+            metalness: 0.95
+        });
+        const opticMat = new THREE.MeshBasicMaterial({ color: 0xff3b1f });
+
+        const mount = new THREE.Group();
+        mount.position.set(3.2, 3.22, -0.78);
+        mount.visible = false;
+
+        // Heavy octagonal wall plate
+        const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.16, 8), steelBaseMat);
+        baseMesh.position.y = 0.08;
+        baseMesh.castShadow = true;
+        mount.add(baseMesh);
+
+        // Yaw turret pivot
+        const yawGroup = new THREE.Group();
+        yawGroup.position.y = 0.16;
+        mount.add(yawGroup);
+
+        const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.40, 0.42), gunmetalMat);
+        yoke.position.y = 0.20;
+        yoke.castShadow = true;
+        yawGroup.add(yoke);
+
+        // Pitch pivot
+        const pitchGroup = new THREE.Group();
+        pitchGroup.position.y = 0.40;
+        yawGroup.add(pitchGroup);
+
+        // Recoil sub-group
+        const barrelGroup = new THREE.Group();
+        pitchGroup.add(barrelGroup);
+
+        const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.56), gunmetalMat);
+        receiver.position.z = 0.05;
+        receiver.castShadow = true;
+        barrelGroup.add(receiver);
+
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.072, 1.18, 16), gunmetalMat);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.z = 0.72;
+        barrel.castShadow = true;
+        barrelGroup.add(barrel);
+
+        for (const bz of [0.38, 0.74, 1.12]) {
+            const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.055, 16), brassMat);
+            ring.rotation.x = Math.PI / 2;
+            ring.position.z = bz;
+            barrelGroup.add(ring);
+        }
+
+        const optic = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.18, 12), opticMat);
+        optic.rotation.x = Math.PI / 2;
+        optic.position.set(0.16, 0.11, 0.26);
+        barrelGroup.add(optic);
+
+        const muzzleNode = new THREE.Object3D();
+        muzzleNode.position.set(0, 0, 1.32);
+        barrelGroup.add(muzzleNode);
+
+        this.defenseWallGroup.add(mount);
+        this.cannonMount = mount;
+        this.cannonYaw = yawGroup;
+        this.cannonPitch = pitchGroup;
+        this.cannonBarrel = barrelGroup;
+        this.cannonMuzzle = muzzleNode;
+        this.cannonRecoil = 0;
+    }
+
+    setCannonVisible(visible) {
+        if (this.cannonMount) {
+            this.cannonMount.visible = !!visible;
+        }
+    }
+
+    getCannonWorldPos() {
+        const pos = new THREE.Vector3();
+        if (this.cannonMount) {
+            this.cannonMount.getWorldPosition(pos);
+        }
+        return pos;
+    }
+
+    getCannonMuzzleWorldPos() {
+        const pos = new THREE.Vector3();
+        if (this.cannonMuzzle) {
+            this.cannonMuzzle.getWorldPosition(pos);
+        }
+        return pos;
+    }
+
+    aimCannonAt(targetWorldPos) {
+        if (!this.cannonMount || !this.cannonYaw || !this.cannonPitch) return;
+        const pivotPos = new THREE.Vector3();
+        this.cannonPitch.getWorldPosition(pivotPos);
+        const dx = targetWorldPos.x - pivotPos.x;
+        const dy = targetWorldPos.y - pivotPos.y;
+        const dz = targetWorldPos.z - pivotPos.z;
+        const horizDist = Math.max(0.001, Math.hypot(dx, dz));
+        this.cannonYaw.rotation.y = Math.atan2(dx, dz);
+        this.cannonPitch.rotation.x = -Math.atan2(dy, horizDist);
+    }
+
+    triggerCannonRecoil() {
+        this.cannonRecoil = 0.24;
     }
 
     updateWallDamageVisual(hpRatio) {
@@ -741,6 +909,12 @@ export class LosSantosWorld {
                 pos.setY(i, y);
             }
             pos.needsUpdate = true;
+        }
+
+        // Cannon barrel recoil recovery
+        if (this.cannonBarrel && this.cannonRecoil > 0) {
+            this.cannonRecoil = Math.max(0, this.cannonRecoil - dt * 1.6);
+            this.cannonBarrel.position.z = -this.cannonRecoil;
         }
     }
 }
