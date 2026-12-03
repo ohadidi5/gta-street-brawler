@@ -866,7 +866,7 @@ class GTAStreetBrawlerGame {
 
         if (this.player.startAttack('shoot')) {
             this.sound.playGunshot();
-            this.camShake = Math.min(0.45, this.camShake + (this.isAimingScope ? 0.35 : 0.18));
+            this.camShake = 0.10; // Crisp micro-shake per bullet
             this.spawnMuzzleFlash();
 
             // If Crosshair is NOT on target, player fires a miss into the street!
@@ -878,7 +878,7 @@ class GTAStreetBrawlerGame {
             if (this.hasDoubleRifle) {
                 setTimeout(() => {
                     this.fireSecondDoubleRifleShot();
-                }, 95);
+                }, 130);
             }
         }
     }
@@ -892,7 +892,7 @@ class GTAStreetBrawlerGame {
         const isHeadshot = hitInfo ? hitInfo.isHead : false;
 
         this.sound.playGunshot();
-        this.camShake = Math.min(0.45, this.camShake + 0.22);
+        this.camShake = 0.10; // Second distinct micro-shake for 2nd bullet
         this.spawnMuzzleFlash();
 
         if (!target || target.state === 'dead') return;
@@ -1709,9 +1709,9 @@ class GTAStreetBrawlerGame {
             this.currentCamPos.copy(eyePos);
             this.camera.position.copy(eyePos);
             if (this.camShake > 0.001) {
-                this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.4;
-                this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.4;
-                this.camShake = Math.max(0, this.camShake - dt * 1.4);
+                this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.55;
+                this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.55;
+                this.camShake = Math.max(0, this.camShake - dt * 2.2);
             }
             const lookTarget = eyePos.clone().addScaledVector(lookDir, 25);
             this.currentCamLook.copy(lookTarget);
