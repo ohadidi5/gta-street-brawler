@@ -132,9 +132,11 @@ class GTAStreetBrawlerGame {
         this.cash = parseInt(localStorage.getItem('gta_brawler_coins') || '0', 10) || 0;
         this.isShopOpen = false;
         this.hasBouncingHit = localStorage.getItem('gta_brawler_bounce') === 'true';
-        this.hasFrostHit = localStorage.getItem('gta_brawler_frost') === 'true';
-        this.activeAbility = localStorage.getItem('gta_brawler_active_ability')
-            || (this.hasBouncingHit ? 'bounce' : (this.hasFrostHit ? 'frost' : null));
+        this.hasStunHit = localStorage.getItem('gta_brawler_stun') === 'true';
+        const savedAbility = localStorage.getItem('gta_brawler_active_ability');
+        this.activeAbility = (savedAbility === 'bounce' && this.hasBouncingHit) ? 'bounce'
+            : (savedAbility === 'stun' && this.hasStunHit) ? 'stun'
+            : (this.hasBouncingHit ? 'bounce' : (this.hasStunHit ? 'stun' : null));
         this.hasDoubleRifle = localStorage.getItem('gta_brawler_double_rifle') === 'true';
         this.combo = 0;
         this.maxCombo = 0;
@@ -483,7 +485,7 @@ class GTAStreetBrawlerGame {
         const gameoverShopBtn = document.getElementById('btn-gameover-shop');
         const closeShopBtn = document.getElementById('btn-close-shop');
         const buyBounceBtn = document.getElementById('btn-buy-bounce');
-        const buyFrostBtn = document.getElementById('btn-buy-frost');
+        const buyStunBtn = document.getElementById('btn-buy-stun');
         const buyDoubleRifleBtn = document.getElementById('btn-buy-double-rifle');
         const tabAbilitiesBtn = document.getElementById('tab-abilities');
         const tabWeaponsBtn = document.getElementById('tab-weapons');
@@ -520,24 +522,24 @@ class GTAStreetBrawlerGame {
                 this.updateHUD();
             }
         };
-        const handleBuyFrost = (e) => {
+        const handleBuyStun = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
-            if (this.hasFrostHit) {
+            if (this.hasStunHit) {
                 // Switch active ability (only 1 ability active at a time)
-                this.activeAbility = 'frost';
-                try { localStorage.setItem('gta_brawler_active_ability', 'frost'); } catch (_) {}
+                this.activeAbility = 'stun';
+                try { localStorage.setItem('gta_brawler_active_ability', 'stun'); } catch (_) {}
                 this.sound.playBlock(true);
                 this.updateShopUI();
                 return;
             }
-            if (this.cash >= 150) {
-                this.cash -= 150;
-                this.hasFrostHit = true;
-                this.activeAbility = 'frost';
+            if (this.cash >= 300) {
+                this.cash -= 300;
+                this.hasStunHit = true;
+                this.activeAbility = 'stun';
                 try {
                     localStorage.setItem('gta_brawler_coins', String(this.cash));
-                    localStorage.setItem('gta_brawler_frost', 'true');
-                    localStorage.setItem('gta_brawler_active_ability', 'frost');
+                    localStorage.setItem('gta_brawler_stun', 'true');
+                    localStorage.setItem('gta_brawler_active_ability', 'stun');
                 } catch (_) {}
                 this.sound.playBlock(true);
                 this.updateShopUI();
@@ -589,9 +591,9 @@ class GTAStreetBrawlerGame {
             buyBounceBtn.addEventListener('click', handleBuyBounce);
             buyBounceBtn.addEventListener('touchstart', handleBuyBounce, { passive: false });
         }
-        if (buyFrostBtn) {
-            buyFrostBtn.addEventListener('click', handleBuyFrost);
-            buyFrostBtn.addEventListener('touchstart', handleBuyFrost, { passive: false });
+        if (buyStunBtn) {
+            buyStunBtn.addEventListener('click', handleBuyStun);
+            buyStunBtn.addEventListener('touchstart', handleBuyStun, { passive: false });
         }
         if (buyDoubleRifleBtn) {
             buyDoubleRifleBtn.addEventListener('click', handleBuyDoubleRifle);
@@ -959,10 +961,10 @@ class GTAStreetBrawlerGame {
             this.onEnemyKilled(target);
         }
 
-        // Apply Frost Hit (only if activeAbility === 'frost')
-        if (this.activeAbility === 'frost') {
-            target.applyFrost(0.8);
-            this.spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.15, 0)), 8, 0x38bdf8);
+        // Apply Stun Hit (only if activeAbility === 'stun')
+        if (this.activeAbility === 'stun') {
+            target.applyStun(1.6);
+            this.spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 10, 0xa855f7);
         }
 
         if (this.activeAbility === 'bounce') {
@@ -1117,6 +1119,11 @@ class GTAStreetBrawlerGame {
 
         for (const bot of this.enemies) {
             if (bot.state === 'dead') continue;
+            if (bot.stunTimer > 0) {
+                bot.velocity.x *= Math.max(0, 1 - dt * 15);
+                bot.velocity.z *= Math.max(0, 1 - dt * 15);
+                continue;
+            }
 
             const slotX = THREE.MathUtils.clamp(bot.wallSlotX ?? 0, -6.2, 6.2);
             const targetPos = new THREE.Vector3(slotX, 0, wallAttackZ);
@@ -1163,8 +1170,8 @@ class GTAStreetBrawlerGame {
                     bot.state = 'idle';
                 }
             } else {
-                // Charge across the street toward the defense wall (25% slower if frozen)
-                const effSpeed = bot.speed * (bot.frostTimer > 0 ? 0.75 : 1.0);
+                // Charge across the street toward the defense wall
+                const effSpeed = bot.speed;
                 bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, dir.x * effSpeed, dt * 9);
                 bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, dir.z * effSpeed, dt * 9);
                 bot.state = 'move';
@@ -1346,10 +1353,10 @@ class GTAStreetBrawlerGame {
                     }
 
                     // Bouncing Hit Ability: bounce exact same damage to nearest nearby enemy
-                    // Apply Frost Hit (only if activeAbility === 'frost')
-        if (this.activeAbility === 'frost') {
-            target.applyFrost(0.8);
-            this.spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.15, 0)), 8, 0x38bdf8);
+                    // Apply Stun Hit (only if activeAbility === 'stun')
+        if (this.activeAbility === 'stun') {
+            target.applyStun(1.6);
+            this.spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 10, 0xa855f7);
         }
 
         if (this.activeAbility === 'bounce') {
@@ -1486,24 +1493,24 @@ class GTAStreetBrawlerGame {
                 buyBtn.disabled = this.cash < 150;
             }
         }
-        const buyFrostBtn = document.getElementById('btn-buy-frost');
-        if (buyFrostBtn) {
-            if (this.hasFrostHit) {
-                if (this.activeAbility === 'frost') {
-                    buyFrostBtn.textContent = 'מופעל ✓';
-                    buyFrostBtn.disabled = true;
-                    buyFrostBtn.classList.add('owned');
-                    buyFrostBtn.classList.remove('equip');
+        const buyStunBtn = document.getElementById('btn-buy-stun');
+        if (buyStunBtn) {
+            if (this.hasStunHit) {
+                if (this.activeAbility === 'stun') {
+                    buyStunBtn.textContent = 'מופעל ✓';
+                    buyStunBtn.disabled = true;
+                    buyStunBtn.classList.add('owned');
+                    buyStunBtn.classList.remove('equip');
                 } else {
-                    buyFrostBtn.textContent = 'הפעל';
-                    buyFrostBtn.disabled = false;
-                    buyFrostBtn.classList.remove('owned');
-                    buyFrostBtn.classList.add('equip');
+                    buyStunBtn.textContent = 'הפעל';
+                    buyStunBtn.disabled = false;
+                    buyStunBtn.classList.remove('owned');
+                    buyStunBtn.classList.add('equip');
                 }
             } else {
-                buyFrostBtn.classList.remove('owned', 'equip');
-                buyFrostBtn.textContent = this.cash >= 150 ? 'קנה (150 🪙)' : 'חסר מטבעות (150 🪙)';
-                buyFrostBtn.disabled = this.cash < 150;
+                buyStunBtn.classList.remove('owned', 'equip');
+                buyStunBtn.textContent = this.cash >= 300 ? 'קנה (300 🪙)' : 'חסר מטבעות (300 🪙)';
+                buyStunBtn.disabled = this.cash < 300;
             }
         }
         const buyDoubleBtn = document.getElementById('btn-buy-double-rifle');
