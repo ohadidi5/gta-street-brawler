@@ -591,7 +591,7 @@ export class Fighter {
         if (this.materials.topMat && this.materials.topMat.emissive) {
             this.materials.topMat.emissive.setHex(0x450505);
             setTimeout(() => {
-                if (this.materials.topMat && this.materials.topMat.emissive) {
+                if (this.materials.topMat && this.materials.topMat.emissive && this.stunTimer <= 0) {
                     this.materials.topMat.emissive.setHex(0x000000);
                 }
             }, 110);
@@ -614,6 +614,35 @@ export class Fighter {
         return { hit: true, killed: false, damageDealt: Math.round(amount) };
     }
 
+    setStunGray(enabled) {
+        if (!this.root) return;
+        this.root.traverse((obj) => {
+            if (!obj.isMesh || !obj.material) return;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const mat of mats) {
+                if (!mat) continue;
+                if (enabled) {
+                    if (!mat.userData._preStun) {
+                        mat.userData._preStun = {
+                            color: mat.color ? mat.color.getHex() : null,
+                            emissive: mat.emissive ? mat.emissive.getHex() : null
+                        };
+                    }
+                    if (mat.color) mat.color.setHex(0x888888);
+                    if (mat.emissive) mat.emissive.setHex(0x222222);
+                } else if (mat.userData._preStun) {
+                    if (mat.color && mat.userData._preStun.color !== null) {
+                        mat.color.setHex(mat.userData._preStun.color);
+                    }
+                    if (mat.emissive && mat.userData._preStun.emissive !== null) {
+                        mat.emissive.setHex(mat.userData._preStun.emissive);
+                    }
+                    delete mat.userData._preStun;
+                }
+            }
+        });
+    }
+
     applyStun(duration = 1.6) {
         this.stunTimer = Math.max(this.stunTimer, duration);
         if (this.state !== 'dead') {
@@ -621,9 +650,7 @@ export class Fighter {
             this.stateTimer = 0;
             this.currentAttack = null;
         }
-        if (this.materials.topMat && this.materials.topMat.emissive) {
-            this.materials.topMat.emissive.setHex(0x7e22ce);
-        }
+        this.setStunGray(true);
     }
 
     enterRagdollDeath(impulse) {
@@ -644,9 +671,7 @@ export class Fighter {
             this.stunTimer -= dt;
             if (this.stunTimer <= 0) {
                 this.stunTimer = 0;
-                if (this.materials.topMat && this.materials.topMat.emissive) {
-                    this.materials.topMat.emissive.setHex(0x000000);
-                }
+                this.setStunGray(false);
             }
         } else {
             this.animTime += dt;
