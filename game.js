@@ -1194,7 +1194,8 @@ class GTAStreetBrawlerGame {
                                 .setY(0)
                                 .normalize()
                                 .multiplyScalar(3.5);
-                            const resB = nearestBounce.applyDamage(dmg, kbB, { knockdown: false, guardBreak: true });
+                            const bounceDmg = dmg * 0.5;
+                            const resB = nearestBounce.applyDamage(bounceDmg, kbB, { knockdown: false, guardBreak: true });
                             if (resB.hit) {
                                 this.spawnBloodSpray(
                                     nearestBounce.position.clone().add(new THREE.Vector3(0, 1.15, 0)),
