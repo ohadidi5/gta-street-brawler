@@ -998,6 +998,10 @@ kbd {
     border-right-color: #a855f7;
 }
 
+.shop-item-card.armor-card {
+    border-right-color: #38ef7d;
+}
+
 .shop-note {
     font-size: 12px;
     color: #fbbf24;
