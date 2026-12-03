@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261203_v35";
+            const BUILD_VERSION = "20261203_v36";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -217,12 +217,17 @@
             <div class="shop-header">
                 <div>
                     <div class="gta-logo-tag">STREET SHOP</div>
-                    <h2 class="shop-title">חנות יכולות</h2>
+                    <h2 class="shop-title">חנות המשחק</h2>
                 </div>
                 <div class="shop-balance">🪙 <span id="shop-coins">0</span> מטבעות</div>
             </div>
 
-            <div class="shop-items">
+            <div class="shop-tabs">
+                <button id="tab-abilities" class="shop-tab-btn active">⚡ יכולות</button>
+                <button id="tab-weapons" class="shop-tab-btn">🔫 חנות נשקים</button>
+            </div>
+
+            <div id="shop-tab-abilities" class="shop-items">
                 <div class="shop-item-card">
                     <div class="shop-item-icon">⚡</div>
                     <div class="shop-item-info">
@@ -230,6 +235,17 @@
                         <p>אם יש אויב קרוב (עד 10 מטר) לאויב שפגעת בו — גם הוא מקבל חצי מהנזק!</p>
                     </div>
                     <button id="btn-buy-bounce" class="shop-buy-btn">קנה (150 🪙)</button>
+                </div>
+            </div>
+
+            <div id="shop-tab-weapons" class="shop-items hidden">
+                <div class="shop-item-card weapon-card">
+                    <div class="shop-item-icon">🔫</div>
+                    <div class="shop-item-info">
+                        <h3>רובה כפול</h3>
+                        <p>כל לחיצה יורה 2 כדורים ברצף במקום כדור אחד, ומבזבזת כדור אחד בלבד!</p>
+                    </div>
+                    <button id="btn-buy-double-rifle" class="shop-buy-btn">קנה (350 🪙)</button>
                 </div>
             </div>
 
