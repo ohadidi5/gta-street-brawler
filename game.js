@@ -2087,12 +2087,12 @@ class GTAStreetBrawlerGame {
 
             if (!this.isShopOpen) {
                 // Update player on defense wall (or falling to street if game over), active enemies, and ragdoll corpses
-                this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds);
+                this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds, rawDt);
 
                 let aliveEnemies = 0;
                 for (let i = this.enemies.length - 1; i >= 0; i--) {
                     const e = this.enemies[i];
-                    e.update(dt, this.world.bounds);
+                    e.update(dt, this.world.bounds, rawDt);
                     if (e.state !== 'dead') {
                         aliveEnemies++;
                     } else {
