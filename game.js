@@ -1178,7 +1178,7 @@ class GTAStreetBrawlerGame {
                     // Bouncing Hit Ability: bounce exact same damage to nearest nearby enemy
                     if (this.hasBouncingHit) {
                         let nearestBounce = null;
-                        let bestBounceDist = 5.0; // Jump radius in meters
+                        let bestBounceDist = 10.0; // Jump radius in meters
                         for (const other of this.enemies) {
                             if (!other || other === target || other.state === 'dead') continue;
                             const bd = other.position.distanceTo(target.position);
