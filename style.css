@@ -1002,6 +1002,10 @@ kbd {
     border-right-color: #38ef7d;
 }
 
+.shop-item-card.cannon-card {
+    border-right-color: #f97316;
+}
+
 .shop-note {
     font-size: 12px;
     color: #fbbf24;
