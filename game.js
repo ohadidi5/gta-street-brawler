@@ -48,7 +48,7 @@ const UnityHDRPGradeShader = {
 };
 
 import { ProceduralTextures } from './textures.js';
-import { Fighter } from './fighter.js?v=45';
+import { Fighter } from './fighter.js?v=55';
 import { LosSantosWorld } from './world.js?v=52';
 import { SoundEngine } from './audio.js';
 
@@ -468,10 +468,7 @@ class GTAStreetBrawlerGame {
                         this.sound.playWhoosh(1.25);
                     }
                 } else {
-                    if (this.player.state === 'idle' || this.player.state === 'move') {
-                        this.player.state = 'block';
-                        this.player.stateTimer = 0;
-                    }
+                    this.player.startBlock();
                 }
             }
         });
@@ -527,10 +524,7 @@ class GTAStreetBrawlerGame {
                 this.triggerPlayerLightCombo();
             } else if (e.button === 2) {
                 if (this.gameMode === 'duel') {
-                    if (this.player && (this.player.state === 'idle' || this.player.state === 'move')) {
-                        this.player.state = 'block';
-                        this.player.stateTimer = 0;
-                    }
+                    if (this.player) this.player.startBlock();
                 } else {
                     this.toggleScopeAim(); // Right click toggles scope slow-mo
                 }
@@ -828,10 +822,8 @@ class GTAStreetBrawlerGame {
             const startBlk = (e) => {
                 e.preventDefault(); e.stopPropagation();
                 this.sound.init();
-                duelBlockBtn.classList.add('active');
-                if (this.player && (this.player.state === 'idle' || this.player.state === 'move')) {
-                    this.player.state = 'block';
-                    this.player.stateTimer = 0;
+                if (this.player && this.player.startBlock()) {
+                    duelBlockBtn.classList.add('active');
                 }
             };
             const endBlk = (e) => {
@@ -1392,10 +1384,9 @@ class GTAStreetBrawlerGame {
             }
         }
 
-        // Hold Space to block
-        if (this.keys['Space'] && (p.state === 'idle' || p.state === 'move')) {
-            p.state = 'block';
-            p.stateTimer = 0;
+        // Hold Space to block (respecting 6s max block duration)
+        if (this.keys['Space']) {
+            p.startBlock();
         }
 
         if (p.state === 'idle' || p.state === 'move') {
