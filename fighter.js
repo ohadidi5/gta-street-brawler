@@ -71,6 +71,8 @@ export class Fighter {
         this.aiDecisionTimer = 0;
         this.strafeSign = Math.random() < 0.5 ? 1 : -1;
         this.stunTimer = 0;
+        this.blockTimer = 0;
+        this.blockCooldown = 0;
 
         this.ragdollVel = new THREE.Vector3();
         this.ragdollAngular = new THREE.Vector3();
@@ -564,6 +566,17 @@ export class Fighter {
         return true;
     }
 
+    startBlock() {
+        if (this.blockCooldown > 0) return false;
+        if (this.state === 'idle' || this.state === 'move') {
+            this.state = 'block';
+            this.stateTimer = 0;
+            this.blockTimer = 0;
+            return true;
+        }
+        return false;
+    }
+
     applyDamage(amount, knockbackVec, options = {}) {
         if (this.state === 'dead') return { hit: false };
 
@@ -571,12 +584,11 @@ export class Fighter {
             return { hit: false, dodged: true };
         }
 
-        if (this.state === 'block' && !options.guardBreak) {
+        if (this.state === 'block' && (this.isPlayer || !options.guardBreak)) {
             const isPerfectParry = this.stateTimer < 0.22;
-            const reduced = amount * (isPerfectParry ? 0.0 : 0.22);
+            const reduced = this.isPlayer ? 0 : amount * (isPerfectParry ? 0.0 : 0.22);
             this.hp = Math.max(1, this.hp - reduced);
-            this.stamina = Math.max(0, this.stamina - 8);
-            this.velocity.addScaledVector(knockbackVec, 0.35);
+            this.velocity.addScaledVector(knockbackVec, 0.25);
             return {
                 hit: true,
                 blocked: true,
@@ -695,6 +707,21 @@ export class Fighter {
         }
 
         this.stateTimer += dt;
+
+        if (this.state === 'block') {
+            this.blockTimer += rawDt;
+            if (this.blockTimer >= 6.0) {
+                this.state = 'idle';
+                this.stateTimer = 0;
+                this.blockTimer = 0;
+                this.blockCooldown = 1.5;
+            }
+        } else {
+            this.blockTimer = 0;
+            if (this.blockCooldown > 0) {
+                this.blockCooldown = Math.max(0, this.blockCooldown - rawDt);
+            }
+        }
 
         if (this.state === 'attack') {
             if (this.stateTimer >= this.currentAttack.duration) {
