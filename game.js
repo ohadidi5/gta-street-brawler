@@ -48,7 +48,7 @@ const UnityHDRPGradeShader = {
 };
 
 import { ProceduralTextures } from './textures.js';
-import { Fighter } from './fighter.js?v=55';
+import { Fighter } from './fighter.js?v=56';
 import { LosSantosWorld } from './world.js?v=52';
 import { SoundEngine } from './audio.js';
 
@@ -161,6 +161,7 @@ class GTAStreetBrawlerGame {
         this.cannonTimer = 0;
         this.gameMode = 'waves'; // 'waves' | 'duel'
         this.duelBoss = null;
+        this.isBlockHeld = false;
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -524,6 +525,7 @@ class GTAStreetBrawlerGame {
                 this.triggerPlayerLightCombo();
             } else if (e.button === 2) {
                 if (this.gameMode === 'duel') {
+                    this.isBlockHeld = true;
                     if (this.player) this.player.startBlock();
                 } else {
                     this.toggleScopeAim(); // Right click toggles scope slow-mo
@@ -532,8 +534,11 @@ class GTAStreetBrawlerGame {
         });
 
         window.addEventListener('mouseup', (e) => {
-            if (e.button === 2 && this.gameMode === 'duel' && this.player && this.player.state === 'block') {
-                this.player.state = 'idle';
+            if (e.button === 2 && this.gameMode === 'duel') {
+                this.isBlockHeld = false;
+                if (this.player && this.player.state === 'block') {
+                    this.player.state = 'idle';
+                }
             }
         });
 
@@ -822,12 +827,14 @@ class GTAStreetBrawlerGame {
             const startBlk = (e) => {
                 e.preventDefault(); e.stopPropagation();
                 this.sound.init();
+                this.isBlockHeld = true;
                 if (this.player && this.player.startBlock()) {
                     duelBlockBtn.classList.add('active');
                 }
             };
             const endBlk = (e) => {
                 e.preventDefault(); e.stopPropagation();
+                this.isBlockHeld = false;
                 duelBlockBtn.classList.remove('active');
                 if (this.player && this.player.state === 'block') {
                     this.player.state = 'idle';
@@ -1384,8 +1391,8 @@ class GTAStreetBrawlerGame {
             }
         }
 
-        // Hold Space to block (respecting 6s max block duration)
-        if (this.keys['Space']) {
+        // Hold Space or Right-Click/Block button to block (respecting 6s max block duration)
+        if (this.keys['Space'] || this.isBlockHeld) {
             p.startBlock();
         }
 
