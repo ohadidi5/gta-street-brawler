@@ -990,6 +990,7 @@ class GTAStreetBrawlerGame {
             document.body.classList.remove('cinematic-active');
             return;
         }
+        if (this.gameMode === 'duel') return;
         if (this.rageCharge >= 30) {
             this.rageActive = true;
             document.getElementById('adrenaline-overlay').style.opacity = '1';
@@ -1249,13 +1250,13 @@ class GTAStreetBrawlerGame {
             this.onEnemyKilled(target);
         }
 
-        // Apply Stun Hit (only if stun ability is active)
-        if (this.isAbilityActive('stun')) {
+        // Apply Stun Hit (only if stun ability is active and not in 1v1 duel)
+        if (this.isAbilityEffective('stun')) {
             target.applyStun(1.6);
             this.spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 10, 0xa855f7);
         }
 
-        if (this.isAbilityActive('bounce')) {
+        if (this.isAbilityEffective('bounce')) {
             let nearestBounce = null;
             let bestBounceDist = 10.0;
             for (const other of this.enemies) {
@@ -1687,13 +1688,13 @@ class GTAStreetBrawlerGame {
                     }
 
                     // Bouncing Hit Ability: bounce exact same damage to nearest nearby enemy
-                    // Apply Stun Hit (only if stun ability is active)
-        if (this.isAbilityActive('stun')) {
+                    // Apply Stun Hit (only if stun ability is active and not in 1v1 duel)
+        if (this.isAbilityEffective('stun')) {
             target.applyStun(1.6);
             this.spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 10, 0xa855f7);
         }
 
-        if (this.isAbilityActive('bounce')) {
+        if (this.isAbilityEffective('bounce')) {
                         let nearestBounce = null;
                         let bestBounceDist = 10.0; // Jump radius in meters
                         for (const other of this.enemies) {
@@ -1806,6 +1807,10 @@ class GTAStreetBrawlerGame {
 
     isAbilityActive(name) {
         return Array.isArray(this.activeAbilities) && this.activeAbilities.includes(name);
+    }
+
+    isAbilityEffective(name) {
+        return this.gameMode !== 'duel' && this.isAbilityActive(name);
     }
 
     activateAbility(name) {
