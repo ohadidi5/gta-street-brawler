@@ -48,7 +48,7 @@ const UnityHDRPGradeShader = {
 };
 
 import { ProceduralTextures } from './textures.js';
-import { Fighter } from './fighter.js?v=56';
+import { Fighter } from './fighter.js?v=58';
 import { LosSantosWorld } from './world.js?v=52';
 import { SoundEngine } from './audio.js';
 
