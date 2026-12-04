@@ -159,6 +159,8 @@ class GTAStreetBrawlerGame {
         this.hasCannon = localStorage.getItem('gta_brawler_cannon') === 'true';
         this.isCannonEquipped = this.hasCannon && localStorage.getItem('gta_brawler_cannon_equipped') !== 'false';
         this.cannonTimer = 0;
+        this.gameMode = 'waves'; // 'waves' | 'duel'
+        this.duelBoss = null;
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -195,7 +197,7 @@ class GTAStreetBrawlerGame {
         this.radarCtx = this.radarCanvas ? this.radarCanvas.getContext('2d') : null;
 
         this.setupPlayer();
-        this.world.setCannonVisible(this.hasCannon && this.isCannonEquipped);
+        this.applyModeUI();
         this.bindEvents();
         this.spawnWave(1);
 
@@ -207,22 +209,88 @@ class GTAStreetBrawlerGame {
         if (this.player) {
             this.player.destroy();
         }
+        const isDuel = this.gameMode === 'duel';
         this.player = new Fighter(this.scene, {
             isPlayer: true,
-            name: 'FRANKLIN / WALL SNIPER',
+            name: isDuel ? 'STREET FIGHTER (YOU)' : 'FRANKLIN / WALL SNIPER',
             x: 0,
-            y: 3.2,
-            z: 11.0,
+            y: isDuel ? 0 : 3.2,
+            z: isDuel ? 4.5 : 11.0,
             rotY: Math.PI,
-            maxHp: 150,
-            maxStamina: 100,
-            speed: 6.0,
+            maxHp: isDuel ? 500 : 150,
+            maxStamina: isDuel ? 120 : 100,
+            speed: isDuel ? 6.4 : 6.0,
             skinColor: 0x8d5524,
             topColor: 0x14171f,
             pantsColor: 0x1e293b,
             accentColor: 0xd97706,
-            initialWeapon: 'rifle'
+            initialWeapon: isDuel ? null : 'rifle'
         }, this.textures.clothNormal);
+    }
+
+    applyModeUI() {
+        const isDuel = this.gameMode === 'duel';
+        document.getElementById('duel-hud')?.classList.toggle('hidden', !isDuel);
+        document.getElementById('duel-action-buttons')?.classList.toggle('hidden', !isDuel);
+        document.getElementById('action-buttons')?.classList.toggle('hidden', isDuel);
+        document.getElementById('wave-badge')?.classList.toggle('hidden', isDuel);
+        document.getElementById('best-wave-badge')?.classList.toggle('hidden', isDuel);
+        document.getElementById('weapon-hud')?.classList.toggle('hidden', isDuel);
+        document.getElementById('wanted-stars')?.classList.toggle('hidden', isDuel);
+        if (this.world) {
+            this.world.setCannonVisible(!isDuel && this.hasCannon && this.isCannonEquipped);
+        }
+    }
+
+    switchGameMode(mode) {
+        this.gameMode = mode === 'duel' ? 'duel' : 'waves';
+        document.getElementById('mode-waves-btn')?.classList.toggle('active', this.gameMode === 'waves');
+        document.getElementById('mode-duel-btn')?.classList.toggle('active', this.gameMode === 'duel');
+        for (const e of this.enemies) e.destroy();
+        for (const c of this.corpses) c.destroy();
+        this.enemies = [];
+        this.corpses = [];
+        this.duelBoss = null;
+        this.lockedTarget = null;
+        this.setupPlayer();
+        this.applyModeUI();
+        if (this.gameMode === 'duel') {
+            this.spawnDuelOpponent();
+        } else {
+            this.spawnWave(1);
+        }
+        this.updateHUD();
+    }
+
+    spawnDuelOpponent() {
+        const boss = new Fighter(this.scene, {
+            name: 'אלוף הרחוב (1v1 BOSS)',
+            archetype: 'enforcer',
+            x: 0,
+            y: 0,
+            z: -4.5,
+            rotY: 0,
+            scale: 1.12,
+            maxHp: 500,
+            maxStamina: 120,
+            speed: 4.8,
+            damageMult: 1.35,
+            skinColor: 0xa16236,
+            topColor: 0x7f1d1d,
+            pantsColor: 0x18181b,
+            accentColor: 0xf59e0b
+        }, this.textures.clothNormal);
+        this.enemies.push(boss);
+        this.duelBoss = boss;
+        const ann = document.getElementById('wave-announcement');
+        const title = document.getElementById('wave-ann-title');
+        const sub = document.getElementById('wave-ann-sub');
+        if (ann && title && sub) {
+            title.textContent = '1 ON 1 DUEL';
+            sub.textContent = 'בוקס • בעיטה • דאש • התגוננות';
+            ann.classList.remove('hidden');
+            setTimeout(() => ann.classList.add('hidden'), 2400);
+        }
     }
 
     spawnWave(waveNum) {
@@ -375,9 +443,13 @@ class GTAStreetBrawlerGame {
             if (!this.isRunning || this.isGameOver) return;
 
             if (e.code === 'KeyQ' && !e.repeat) {
-                this.toggleScopeAim();
-            } else if (e.code === 'KeyE') {
+                if (this.gameMode === 'waves') this.toggleScopeAim();
+            } else if (e.code === 'KeyE' || e.code === 'KeyK') {
                 this.triggerPlayerHeavyAttack();
+            } else if (e.code === 'KeyJ') {
+                this.triggerPlayerLightCombo();
+            } else if (e.code === 'KeyL') {
+                this.triggerPlayerDash();
             } else if (e.code === 'KeyF') {
                 this.triggerPlayerGrapple();
             } else if (e.code === 'KeyG') {
@@ -439,7 +511,20 @@ class GTAStreetBrawlerGame {
             if (e.button === 0) {
                 this.triggerPlayerLightCombo();
             } else if (e.button === 2) {
-                this.toggleScopeAim(); // Right click toggles scope slow-mo
+                if (this.gameMode === 'duel') {
+                    if (this.player && (this.player.state === 'idle' || this.player.state === 'move')) {
+                        this.player.state = 'block';
+                        this.player.stateTimer = 0;
+                    }
+                } else {
+                    this.toggleScopeAim(); // Right click toggles scope slow-mo
+                }
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 2 && this.gameMode === 'duel' && this.player && this.player.state === 'block') {
+                this.player.state = 'idle';
             }
         });
 
@@ -698,6 +783,54 @@ class GTAStreetBrawlerGame {
         if (tabArmorsBtn) {
             tabArmorsBtn.addEventListener('click', () => switchShopTab('armors'));
             tabArmorsBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchShopTab('armors'); }, { passive: false });
+        }
+        const modeWavesBtn = document.getElementById('mode-waves-btn');
+        const modeDuelBtn = document.getElementById('mode-duel-btn');
+        if (modeWavesBtn) modeWavesBtn.addEventListener('click', () => this.switchGameMode('waves'));
+        if (modeDuelBtn) modeDuelBtn.addEventListener('click', () => this.switchGameMode('duel'));
+
+        // 1v1 Action Buttons (Punch, Kick, Dash, Block)
+        const duelPunchBtn = document.getElementById('btn-duel-punch');
+        const duelKickBtn = document.getElementById('btn-duel-kick');
+        const duelDashBtn = document.getElementById('btn-duel-dash');
+        const duelBlockBtn = document.getElementById('btn-duel-block');
+        if (duelPunchBtn) {
+            const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.sound.init(); this.triggerPlayerLightCombo(); };
+            duelPunchBtn.addEventListener('click', fn);
+            duelPunchBtn.addEventListener('touchstart', fn, { passive: false });
+        }
+        if (duelKickBtn) {
+            const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.sound.init(); this.triggerPlayerHeavyAttack(); };
+            duelKickBtn.addEventListener('click', fn);
+            duelKickBtn.addEventListener('touchstart', fn, { passive: false });
+        }
+        if (duelDashBtn) {
+            const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.sound.init(); this.triggerPlayerDash(); };
+            duelDashBtn.addEventListener('click', fn);
+            duelDashBtn.addEventListener('touchstart', fn, { passive: false });
+        }
+        if (duelBlockBtn) {
+            const startBlk = (e) => {
+                e.preventDefault(); e.stopPropagation();
+                this.sound.init();
+                duelBlockBtn.classList.add('active');
+                if (this.player && (this.player.state === 'idle' || this.player.state === 'move')) {
+                    this.player.state = 'block';
+                    this.player.stateTimer = 0;
+                }
+            };
+            const endBlk = (e) => {
+                e.preventDefault(); e.stopPropagation();
+                duelBlockBtn.classList.remove('active');
+                if (this.player && this.player.state === 'block') {
+                    this.player.state = 'idle';
+                }
+            };
+            duelBlockBtn.addEventListener('mousedown', startBlk);
+            duelBlockBtn.addEventListener('mouseup', endBlk);
+            duelBlockBtn.addEventListener('mouseleave', endBlk);
+            duelBlockBtn.addEventListener('touchstart', startBlk, { passive: false });
+            duelBlockBtn.addEventListener('touchend', endBlk, { passive: false });
         }
         if (tabCannonsBtn) {
             tabCannonsBtn.addEventListener('click', () => switchShopTab('cannons'));
@@ -1010,8 +1143,35 @@ class GTAStreetBrawlerGame {
         return info ? info.enemy : null;
     }
 
+    triggerPlayerDash() {
+        if (!this.player || this.player.state === 'dead') return;
+        let moveVec = this.getPlayerMoveInputVector();
+        if (moveVec.lengthSq() < 0.05) {
+            if (this.gameMode === 'duel' && this.duelBoss && this.duelBoss.state !== 'dead') {
+                moveVec = new THREE.Vector3().subVectors(this.duelBoss.position, this.player.position).setY(0).normalize();
+            } else {
+                moveVec = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
+            }
+        }
+        if (this.player.startDodge(moveVec)) {
+            this.sound.playWhoosh(1.25);
+        }
+    }
+
     triggerPlayerLightCombo() {
         if (!this.player || this.player.state === 'dead') return;
+
+        if (this.gameMode === 'duel') {
+            this.snapPlayerAimToTarget(3.8);
+            const comboTypes = ['jab', 'cross', 'uppercut'];
+            const atkType = comboTypes[this.player.comboStep % comboTypes.length];
+            if (this.player.startAttack(atkType)) {
+                this.player.comboStep = (this.player.comboStep + 1) % comboTypes.length;
+                this.player.comboResetTimer = 1.1;
+                this.sound.playWhoosh(1.0);
+            }
+            return;
+        }
 
         // Cannot shoot unless inside sniper scope mode!
         if (!this.isAimingScope) {
@@ -1253,6 +1413,52 @@ class GTAStreetBrawlerGame {
                 continue;
             }
 
+            if (this.gameMode === 'duel') {
+                const toPlayer = new THREE.Vector3().subVectors(this.player.position, bot.position);
+                toPlayer.y = 0;
+                const dist = toPlayer.length();
+                const dir = dist > 0.001 ? toPlayer.clone().divideScalar(dist) : new THREE.Vector3(0, 0, 1);
+
+                if (bot.state === 'idle' || bot.state === 'move') {
+                    bot.targetRotationY = Math.atan2(dir.x, dir.z);
+                }
+
+                bot.aiDecisionTimer -= dt;
+                if (bot.aiDecisionTimer <= 0) {
+                    bot.aiDecisionTimer = 0.35 + Math.random() * 0.40;
+                    if (bot.state === 'block') bot.state = 'idle';
+                }
+
+                if (bot.state !== 'idle' && bot.state !== 'move') continue;
+
+                if (dist <= 2.15) {
+                    if (bot.aiDecisionTimer <= 0.16) {
+                        bot.aiDecisionTimer = 0.65 + Math.random() * 0.45;
+                        const r = Math.random();
+                        if (r < 0.22) {
+                            bot.state = 'block';
+                            bot.stateTimer = 0;
+                        } else if (r < 0.55) {
+                            bot.startAttack('jab');
+                            this.sound.playWhoosh(1.0);
+                        } else if (r < 0.80) {
+                            bot.startAttack('cross');
+                            this.sound.playWhoosh(0.95);
+                        } else {
+                            bot.startAttack('kick');
+                            this.sound.playWhoosh(0.75);
+                        }
+                    } else {
+                        bot.state = 'idle';
+                    }
+                } else {
+                    bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, dir.x * bot.speed, dt * 9);
+                    bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, dir.z * bot.speed, dt * 9);
+                    bot.state = 'move';
+                }
+                continue;
+            }
+
             const slotX = THREE.MathUtils.clamp(bot.wallSlotX ?? 0, -6.2, 6.2);
             const targetPos = new THREE.Vector3(slotX, 0, wallAttackZ);
             const toWall = new THREE.Vector3().subVectors(targetPos, bot.position);
@@ -1342,10 +1548,10 @@ class GTAStreetBrawlerGame {
 
             const potentialTargets = attacker.isPlayer
                 ? this.enemies
-                : [];
+                : (this.gameMode === 'duel' ? [this.player] : []);
 
-            // Enemy bots at the defense wall strike the wall itself instead of the player
-            if (!attacker.isPlayer) {
+            // Enemy bots at the defense wall strike the wall itself instead of the player (waves mode only)
+            if (!attacker.isPlayer && this.gameMode !== 'duel') {
                 if (attacker.position.z >= 8.2 && Math.abs(attacker.position.x) <= 7.0) {
                     const wallDmg = atk.damage * attacker.damageMult * 0.65;
                     const hitPos = attacker.getAttackWorldOrigin();
@@ -1773,8 +1979,13 @@ class GTAStreetBrawlerGame {
             document.exitPointerLock();
         }
 
+        const titleEl = document.getElementById('wasted-text');
+        if (titleEl) {
+            titleEl.textContent = 'GAME OVER';
+            titleEl.style.color = '';
+        }
         const subEl = document.getElementById('wasted-sub');
-        if (subEl && subMsg) subEl.textContent = subMsg;
+        if (subEl) subEl.textContent = subMsg || (this.gameMode === 'duel' ? 'הובסת בקרב 1 על 1!' : 'החומה נהרסה ונפלת בקרב');
 
         document.getElementById('damage-overlay').style.opacity = '0.95';
         document.getElementById('final-wave').textContent = this.wave;
@@ -1782,6 +1993,33 @@ class GTAStreetBrawlerGame {
         document.getElementById('final-combo').textContent = `x${this.maxCombo}`;
         document.getElementById('final-cash').textContent = `🪙 ${this.cash}`;
         document.getElementById('wasted-overlay').classList.remove('hidden');
+    }
+
+    triggerDuelVictory() {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.cash += 150;
+        try { localStorage.setItem('gta_brawler_coins', String(this.cash)); } catch (_) {}
+        this.sound.playBlock(true);
+
+        if (document.pointerLockElement) {
+            document.exitPointerLock();
+        }
+
+        const titleEl = document.getElementById('wasted-text');
+        if (titleEl) {
+            titleEl.textContent = '🏆 ניצחת ב-1 על 1!';
+            titleEl.style.color = '#38ef7d';
+        }
+        const subEl = document.getElementById('wasted-sub');
+        if (subEl) subEl.textContent = 'ניצחת את אלוף הרחוב וזכית ב-+150 מטבעות!';
+
+        document.getElementById('final-wave').textContent = '1v1';
+        document.getElementById('final-kills').textContent = this.kills;
+        document.getElementById('final-combo').textContent = `x${this.maxCombo}`;
+        document.getElementById('final-cash').textContent = `🪙 ${this.cash}`;
+        document.getElementById('wasted-overlay').classList.remove('hidden');
+        this.updateHUD();
     }
 
     restartGame() {
@@ -1815,11 +2053,17 @@ class GTAStreetBrawlerGame {
         for (const c of this.corpses) c.destroy();
         this.enemies = [];
         this.corpses = [];
+        this.duelBoss = null;
         this.lockedTarget = null;
 
         this.setupPlayer();
+        this.applyModeUI();
         this.updateWeaponHUD();
-        this.spawnWave(1);
+        if (this.gameMode === 'duel') {
+            this.spawnDuelOpponent();
+        } else {
+            this.spawnWave(1);
+        }
 
         if (this.renderer.domElement.requestPointerLock) {
             this.renderer.domElement.requestPointerLock();
@@ -2091,12 +2335,29 @@ class GTAStreetBrawlerGame {
     updateHUD() {
         if (!this.player) return;
 
-        // Wall Integrity (Health), Stamina, Special Rage bars
-        const hpPct = Math.max(0, (this.wallHp / this.wallMaxHp) * 100);
+        // Wall Integrity (Health) or Player HP in 1v1 Duel Mode
+        const hpPct = this.gameMode === 'duel'
+            ? Math.max(0, (this.player.hp / this.player.maxHp) * 100)
+            : Math.max(0, (this.wallHp / this.wallMaxHp) * 100);
         const hpFill = document.getElementById('hp-fill');
         hpFill.style.width = `${hpPct}%`;
         if (hpPct < 30) hpFill.classList.add('low-hp');
         else hpFill.classList.remove('low-hp');
+
+        if (this.gameMode === 'duel') {
+            const pFill = document.getElementById('duel-player-hp-fill');
+            const pText = document.getElementById('duel-player-hp-text');
+            if (pFill) pFill.style.width = `${Math.max(0, (this.player.hp / this.player.maxHp) * 100)}%`;
+            if (pText) pText.textContent = `${Math.max(0, Math.round(this.player.hp))} / ${this.player.maxHp}`;
+
+            const boss = this.duelBoss;
+            const bFill = document.getElementById('duel-boss-hp-fill');
+            const bText = document.getElementById('duel-boss-hp-text');
+            const bHp = boss ? Math.max(0, Math.round(boss.hp)) : 0;
+            const bMax = boss ? boss.maxHp : 500;
+            if (bFill) bFill.style.width = `${Math.max(0, (bHp / bMax) * 100)}%`;
+            if (bText) bText.textContent = `${bHp} / ${bMax}`;
+        }
 
         const stamPct = Math.max(0, (this.player.stamina / this.player.maxStamina) * 100);
         document.getElementById('stamina-fill').style.width = `${stamPct}%`;
@@ -2342,7 +2603,7 @@ class GTAStreetBrawlerGame {
             if (!this.isGameOver && !this.isShopOpen) {
                 this.updatePlayerControl(dt);
                 this.updateEnemiesAI(dt);
-                this.updateCannon(dt);
+                if (this.gameMode === 'waves') this.updateCannon(dt);
                 this.resolveCombatHits();
             }
 
@@ -2352,8 +2613,9 @@ class GTAStreetBrawlerGame {
             }
 
             if (!this.isShopOpen) {
-                // Update player on defense wall (or falling to street if game over), active enemies, and ragdoll corpses
-                this.player.update(dt, this.isGameOver ? this.world.bounds : this.world.wallBounds, realDt);
+                // Update player on defense wall (or street arena in 1v1 duel / game over)
+                const playerBounds = (this.isGameOver || this.gameMode === 'duel') ? this.world.bounds : this.world.wallBounds;
+                this.player.update(dt, playerBounds, realDt);
 
                 let aliveEnemies = 0;
                 for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -2371,15 +2633,19 @@ class GTAStreetBrawlerGame {
                     c.update(dt, this.world.bounds);
                 }
 
-                // Check if wave cleared
+                // Check if wave cleared or 1v1 boss defeated
                 if (aliveEnemies === 0 && !this.isGameOver) {
-                    this.waveTransitionTimer += rawDt;
-                    if (this.waveTransitionTimer > 2.0) {
-                        this.waveTransitionTimer = 0;
-                        // Repair defense wall slightly between waves
-                        this.wallHp = Math.min(this.wallMaxHp, this.wallHp + 45);
-                        this.world.updateWallDamageVisual(this.wallHp / this.wallMaxHp);
-                        this.spawnWave(this.wave + 1);
+                    if (this.gameMode === 'duel') {
+                        this.triggerDuelVictory();
+                    } else {
+                        this.waveTransitionTimer += rawDt;
+                        if (this.waveTransitionTimer > 2.0) {
+                            this.waveTransitionTimer = 0;
+                            // Repair defense wall slightly between waves
+                            this.wallHp = Math.min(this.wallMaxHp, this.wallHp + 45);
+                            this.world.updateWallDamageVisual(this.wallHp / this.wallMaxHp);
+                            this.spawnWave(this.wave + 1);
+                        }
                     }
                 }
             }
