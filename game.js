@@ -595,8 +595,8 @@ class GTAStreetBrawlerGame {
         };
         const handleBuyCannon = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
-            if (!this.hasCannon && this.cash >= 400) {
-                this.cash -= 400;
+            if (!this.hasCannon && this.cash >= 550) {
+                this.cash -= 550;
                 this.hasCannon = true;
                 this.cannonTimer = 0.85; // Fires almost immediately after purchase
                 this.world.setCannonVisible(true);
@@ -1631,8 +1631,8 @@ class GTAStreetBrawlerGame {
                 buyCannonBtn.classList.add('owned');
             } else {
                 buyCannonBtn.classList.remove('owned');
-                buyCannonBtn.textContent = this.cash >= 400 ? 'קנה (400 🪙)' : 'חסר מטבעות (400 🪙)';
-                buyCannonBtn.disabled = this.cash < 400;
+                buyCannonBtn.textContent = this.cash >= 550 ? 'קנה (550 🪙)' : 'חסר מטבעות (550 🪙)';
+                buyCannonBtn.disabled = this.cash < 550;
             }
         }
     }
