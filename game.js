@@ -157,6 +157,7 @@ class GTAStreetBrawlerGame {
         this.hasDoubleRifle = localStorage.getItem('gta_brawler_double_rifle') === 'true';
         this.hasGuidedRifle = localStorage.getItem('gta_brawler_guided_rifle') === 'true';
         this.hasCannon = localStorage.getItem('gta_brawler_cannon') === 'true';
+        this.isCannonEquipped = this.hasCannon && localStorage.getItem('gta_brawler_cannon_equipped') !== 'false';
         this.cannonTimer = 0;
         this.combo = 0;
         this.maxCombo = 0;
@@ -194,7 +195,7 @@ class GTAStreetBrawlerGame {
         this.radarCtx = this.radarCanvas ? this.radarCanvas.getContext('2d') : null;
 
         this.setupPlayer();
-        this.world.setCannonVisible(this.hasCannon);
+        this.world.setCannonVisible(this.hasCannon && this.isCannonEquipped);
         this.bindEvents();
         this.spawnWave(1);
 
@@ -611,14 +612,26 @@ class GTAStreetBrawlerGame {
         };
         const handleBuyCannon = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
-            if (!this.hasCannon && this.cash >= 550) {
+            if (this.hasCannon) {
+                this.isCannonEquipped = !this.isCannonEquipped;
+                this.world.setCannonVisible(this.isCannonEquipped);
+                try {
+                    localStorage.setItem('gta_brawler_cannon_equipped', String(this.isCannonEquipped));
+                } catch (_) {}
+                this.sound.playBlock(true);
+                this.updateShopUI();
+                return;
+            }
+            if (this.cash >= 550) {
                 this.cash -= 550;
                 this.hasCannon = true;
+                this.isCannonEquipped = true;
                 this.cannonTimer = 0.85; // Fires almost immediately after purchase
                 this.world.setCannonVisible(true);
                 try {
                     localStorage.setItem('gta_brawler_coins', String(this.cash));
                     localStorage.setItem('gta_brawler_cannon', 'true');
+                    localStorage.setItem('gta_brawler_cannon_equipped', 'true');
                 } catch (_) {}
                 this.sound.playBlock(true);
                 this.updateShopUI();
@@ -1690,11 +1703,18 @@ class GTAStreetBrawlerGame {
         const buyCannonBtn = document.getElementById('btn-buy-cannon');
         if (buyCannonBtn) {
             if (this.hasCannon) {
-                buyCannonBtn.textContent = 'נרכש ✓';
-                buyCannonBtn.disabled = true;
-                buyCannonBtn.classList.add('owned');
+                buyCannonBtn.disabled = false;
+                if (this.isCannonEquipped) {
+                    buyCannonBtn.textContent = 'הורד תותח';
+                    buyCannonBtn.classList.add('owned');
+                    buyCannonBtn.classList.remove('equip');
+                } else {
+                    buyCannonBtn.textContent = 'שים תותח';
+                    buyCannonBtn.classList.remove('owned');
+                    buyCannonBtn.classList.add('equip');
+                }
             } else {
-                buyCannonBtn.classList.remove('owned');
+                buyCannonBtn.classList.remove('owned', 'equip');
                 buyCannonBtn.textContent = this.cash >= 550 ? 'קנה (550 🪙)' : 'חסר מטבעות (550 🪙)';
                 buyCannonBtn.disabled = this.cash < 550;
             }
@@ -2235,7 +2255,7 @@ class GTAStreetBrawlerGame {
     }
 
     updateCannon(dt) {
-        if (!this.hasCannon || !this.world) return;
+        if (!this.hasCannon || !this.isCannonEquipped || !this.world) return;
         const cannonPos = this.world.getCannonWorldPos();
 
         let nearestEnemy = null;
