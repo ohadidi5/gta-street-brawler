@@ -155,6 +155,7 @@ class GTAStreetBrawlerGame {
             this.activeAbilities = this.activeAbilities.slice(-maxAb);
         }
         this.hasDoubleRifle = localStorage.getItem('gta_brawler_double_rifle') === 'true';
+        this.hasGuidedRifle = localStorage.getItem('gta_brawler_guided_rifle') === 'true';
         this.hasCannon = localStorage.getItem('gta_brawler_cannon') === 'true';
         this.cannonTimer = 0;
         this.combo = 0;
@@ -507,6 +508,7 @@ class GTAStreetBrawlerGame {
         const buyBounceBtn = document.getElementById('btn-buy-bounce');
         const buyStunBtn = document.getElementById('btn-buy-stun');
         const buyDoubleRifleBtn = document.getElementById('btn-buy-double-rifle');
+        const buyGuidedRifleBtn = document.getElementById('btn-buy-guided-rifle');
         const buyArmorBtn = document.getElementById('btn-buy-armor');
         const buyCannonBtn = document.getElementById('btn-buy-cannon');
         const tabAbilitiesBtn = document.getElementById('tab-abilities');
@@ -579,6 +581,20 @@ class GTAStreetBrawlerGame {
                 this.updateHUD();
             }
         };
+        const handleBuyGuidedRifle = (e) => {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            if (!this.hasGuidedRifle && this.cash >= 150) {
+                this.cash -= 150;
+                this.hasGuidedRifle = true;
+                try {
+                    localStorage.setItem('gta_brawler_coins', String(this.cash));
+                    localStorage.setItem('gta_brawler_guided_rifle', 'true');
+                } catch (_) {}
+                this.sound.playBlock(true);
+                this.updateShopUI();
+                this.updateHUD();
+            }
+        };
         const handleBuyArmor = (e) => {
             if (e) { e.preventDefault(); e.stopPropagation(); }
             if (!this.hasArmor && this.cash >= 300) {
@@ -645,6 +661,10 @@ class GTAStreetBrawlerGame {
         if (buyDoubleRifleBtn) {
             buyDoubleRifleBtn.addEventListener('click', handleBuyDoubleRifle);
             buyDoubleRifleBtn.addEventListener('touchstart', handleBuyDoubleRifle, { passive: false });
+        }
+        if (buyGuidedRifleBtn) {
+            buyGuidedRifleBtn.addEventListener('click', handleBuyGuidedRifle);
+            buyGuidedRifleBtn.addEventListener('touchstart', handleBuyGuidedRifle, { passive: false });
         }
         if (buyArmorBtn) {
             buyArmorBtn.addEventListener('click', handleBuyArmor);
@@ -937,6 +957,38 @@ class GTAStreetBrawlerGame {
                 bestResult = { enemy, isHead: hitHead };
             }
         }
+
+        // Aim-assist near-miss forgiveness when "נשק מכוון" (Guided Rifle) is owned
+        if (!bestResult && this.hasGuidedRifle) {
+            let bestNearEnemy = null;
+            let bestNearHead = false;
+            let bestNearMargin = 0.65; // Max near-miss distance in meters outside hitbox
+            for (const enemy of this.enemies) {
+                if (!enemy || enemy.state === 'dead') continue;
+                const s = enemy.scale || 1.0;
+                const bodyParts = [
+                    { isHead: true,  y: 1.56 * s, r: 0.24 * s },
+                    { isHead: false, y: 1.18 * s, r: 0.32 * s },
+                    { isHead: false, y: 0.80 * s, r: 0.28 * s },
+                    { isHead: false, y: 0.42 * s, r: 0.26 * s }
+                ];
+                for (const part of bodyParts) {
+                    const pt = new THREE.Vector3(enemy.position.x, enemy.position.y + part.y, enemy.position.z);
+                    const distToRay = ray.distanceToPoint(pt);
+                    const distFromCam = ray.origin.distanceTo(pt);
+                    const margin = distToRay - part.r;
+                    if (margin <= bestNearMargin && distFromCam < 50) {
+                        bestNearMargin = margin;
+                        bestNearEnemy = enemy;
+                        bestNearHead = part.isHead;
+                    }
+                }
+            }
+            if (bestNearEnemy) {
+                bestResult = { enemy: bestNearEnemy, isHead: bestNearHead };
+            }
+        }
+
         return bestResult;
     }
 
@@ -1609,6 +1661,18 @@ class GTAStreetBrawlerGame {
                 buyDoubleBtn.classList.remove('owned');
                 buyDoubleBtn.textContent = this.cash >= 350 ? 'קנה (350 🪙)' : 'חסר מטבעות (350 🪙)';
                 buyDoubleBtn.disabled = this.cash < 350;
+            }
+        }
+        const buyGuidedBtn = document.getElementById('btn-buy-guided-rifle');
+        if (buyGuidedBtn) {
+            if (this.hasGuidedRifle) {
+                buyGuidedBtn.textContent = 'נרכש ✓';
+                buyGuidedBtn.disabled = true;
+                buyGuidedBtn.classList.add('owned');
+            } else {
+                buyGuidedBtn.classList.remove('owned');
+                buyGuidedBtn.textContent = this.cash >= 150 ? 'קנה (150 🪙)' : 'חסר מטבעות (150 🪙)';
+                buyGuidedBtn.disabled = this.cash < 150;
             }
         }
         const buyArmorBtn = document.getElementById('btn-buy-armor');
