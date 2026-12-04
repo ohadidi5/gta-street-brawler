@@ -655,6 +655,27 @@ export class Fighter {
         });
     }
 
+    setBlockGlow(enabled) {
+        this._isBlockGlowing = !!enabled;
+        if (!this.root) return;
+        this.root.traverse((obj) => {
+            if (!obj.isMesh || !obj.material) return;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const mat of mats) {
+                if (!mat || !mat.emissive) continue;
+                if (enabled) {
+                    if (mat.userData._preBlockEmissive === undefined) {
+                        mat.userData._preBlockEmissive = mat.emissive.getHex();
+                    }
+                    mat.emissive.setHex(0x0ea5e9);
+                } else if (mat.userData._preBlockEmissive !== undefined) {
+                    mat.emissive.setHex(mat.userData._preBlockEmissive);
+                    delete mat.userData._preBlockEmissive;
+                }
+            }
+        });
+    }
+
     applyStun(duration = 1.6) {
         this.stunTimer = Math.max(this.stunTimer, duration);
         if (this.state !== 'dead') {
@@ -709,14 +730,17 @@ export class Fighter {
         this.stateTimer += dt;
 
         if (this.state === 'block') {
+            if (!this._isBlockGlowing) this.setBlockGlow(true);
             this.blockTimer += rawDt;
             if (this.blockTimer >= 6.0) {
                 this.state = 'idle';
                 this.stateTimer = 0;
                 this.blockTimer = 0;
                 this.blockCooldown = 1.5;
+                this.setBlockGlow(false);
             }
         } else {
+            if (this._isBlockGlowing) this.setBlockGlow(false);
             this.blockTimer = 0;
             if (this.blockCooldown > 0) {
                 this.blockCooldown = Math.max(0, this.blockCooldown - rawDt);
