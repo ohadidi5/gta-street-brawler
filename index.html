@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261204_v53";
+            const BUILD_VERSION = "20261204_v54";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -98,10 +98,10 @@
     </div>
 
     <div id="duel-action-buttons" class="hidden">
-        <button id="btn-duel-punch" class="duel-act-btn punch" title="בוקס (לחיצה שמאלית / J)">🥊 בוקס</button>
-        <button id="btn-duel-kick" class="duel-act-btn kick" title="בעיטה (E / K)">🦶 בעיטה</button>
-        <button id="btn-duel-dash" class="duel-act-btn dash" title="דאש (Shift / L)">⚡ דאש</button>
-        <button id="btn-duel-block" class="duel-act-btn block" title="התגוננות (Space / לחיצה ימנית)">🛡️ התגוננות</button>
+        <button id="btn-duel-punch" class="duel-act-btn punch" title="בוקס (קליק שמאלי)">🥊 בוקס</button>
+        <button id="btn-duel-kick" class="duel-act-btn kick" title="בעיטה (לחיצה על הגלגלת)">🦶 בעיטה</button>
+        <button id="btn-duel-dash" class="duel-act-btn dash" title="דאש (שמאל + ימין ביחד)">⚡ דאש</button>
+        <button id="btn-duel-block" class="duel-act-btn block" title="התגוננות (קליק ימני)">🛡️ התגוננות</button>
     </div>
 
     <!-- GTA V Authentic HUD -->
