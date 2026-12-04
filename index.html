@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261204_v50";
+            const BUILD_VERSION = "20261204_v51";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -97,8 +97,27 @@
         </div>
     </div>
 
+    <div id="duel-action-buttons" class="hidden">
+        <button id="btn-duel-punch" class="duel-act-btn punch" title="בוקס (לחיצה שמאלית / J)">🥊 בוקס</button>
+        <button id="btn-duel-kick" class="duel-act-btn kick" title="בעיטה (E / K)">🦶 בעיטה</button>
+        <button id="btn-duel-dash" class="duel-act-btn dash" title="דאש (Shift / L)">⚡ דאש</button>
+        <button id="btn-duel-block" class="duel-act-btn block" title="התגוננות (Space / לחיצה ימנית)">🛡️ התגוננות</button>
+    </div>
+
     <!-- GTA V Authentic HUD -->
     <div id="gta-hud">
+        <!-- 1v1 Top Health Bars -->
+        <div id="duel-hud" class="hidden">
+            <div class="duel-fighter-bar player-side">
+                <div class="duel-bar-label"><span>אתה (PLAYER)</span><span id="duel-player-hp-text">500 / 500</span></div>
+                <div class="duel-bar-track"><div id="duel-player-hp-fill"></div></div>
+            </div>
+            <div class="duel-vs-badge">VS</div>
+            <div class="duel-fighter-bar boss-side">
+                <div class="duel-bar-label"><span id="duel-boss-hp-text">500 / 500</span><span>אלוף הרחוב (BOSS)</span></div>
+                <div class="duel-bar-track"><div id="duel-boss-hp-fill"></div></div>
+            </div>
+        </div>
         <!-- Top Right: Wanted Stars, Cash, Wave & Kills -->
         <div id="hud-top-right">
             <div id="wanted-stars">
@@ -204,6 +223,23 @@
                         <option value="normal">NORMAL</option>
                     </select>
                 </label>
+            </div>
+
+            <div class="mode-selector">
+                <button id="mode-waves-btn" class="mode-btn active" data-mode="waves">
+                    <span class="mode-icon">🛡️</span>
+                    <div>
+                        <strong>הגנת החומה (גלים)</strong>
+                        <small>צלף מהחומה מול גלי אויבים + חנות</small>
+                    </div>
+                </button>
+                <button id="mode-duel-btn" class="mode-btn" data-mode="duel">
+                    <span class="mode-icon">🥊</span>
+                    <div>
+                        <strong>אחד על אחד (1v1)</strong>
+                        <small>בוקס, בעיטה, דאש והתגוננות מול בוס</small>
+                    </div>
+                </button>
             </div>
 
             <button id="btn-start-game" class="gta-btn">הכנס לזירה (CLICK TO LOCK MOUSE & FIGHT)</button>
