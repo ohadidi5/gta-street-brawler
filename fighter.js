@@ -568,10 +568,10 @@ export class Fighter {
 
     startBlock() {
         if (this.blockCooldown > 0) return false;
-        if (this.state === 'idle' || this.state === 'move') {
+        if (this.state === 'idle' || this.state === 'move' || this.state === 'attack') {
             this.state = 'block';
             this.stateTimer = 0;
-            this.blockTimer = 0;
+            this.currentAttack = null;
             return true;
         }
         return false;
