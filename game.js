@@ -272,10 +272,10 @@ class GTAStreetBrawlerGame {
             z: -4.5,
             rotY: 0,
             scale: 1.12,
-            maxHp: 500,
+            maxHp: 625,
             maxStamina: 120,
-            speed: 4.0,
-            damageMult: 1.0,
+            speed: 5.0,
+            damageMult: 1.25,
             skinColor: 0xa16236,
             topColor: 0x7f1d1d,
             pantsColor: 0x18181b,
@@ -1447,9 +1447,9 @@ class GTAStreetBrawlerGame {
 
                 if (dist <= 2.15) {
                     if (bot.aiDecisionTimer <= 0.16) {
-                        bot.aiDecisionTimer = 0.95 + Math.random() * 0.60;
+                        bot.aiDecisionTimer = 0.71 + Math.random() * 0.45;
                         const r = Math.random();
-                        if (r < 0.14) {
+                        if (r < 0.18) {
                             bot.state = 'block';
                             bot.stateTimer = 0;
                         } else if (r < 0.55) {
