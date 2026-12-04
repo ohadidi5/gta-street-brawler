@@ -49,7 +49,7 @@ const UnityHDRPGradeShader = {
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js?v=45';
-import { LosSantosWorld } from './world.js?v=47';
+import { LosSantosWorld } from './world.js?v=52';
 import { SoundEngine } from './audio.js';
 
 class GTAStreetBrawlerGame {
@@ -2650,9 +2650,10 @@ class GTAStreetBrawlerGame {
                 }
             }
         } else {
-            // Orbit cinematic preview camera around street fighter on the wall while on start screen
+            // Orbit cinematic preview camera around street fighter while on start screen
             this.camYaw += rawDt * 0.25;
-            this.player.update(dt, this.world.wallBounds);
+            const previewBounds = this.gameMode === 'duel' ? this.world.bounds : this.world.wallBounds;
+            this.player.update(dt, previewBounds);
             for (const e of this.enemies) e.update(dt * 0.2, this.world.bounds);
         }
 
