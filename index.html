@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261204_v48";
+            const BUILD_VERSION = "20261204_v49";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -258,6 +258,14 @@
                         <p>כל לחיצה יורה 2 כדורים ברצף במקום כדור אחד, ומבזבזת כדור אחד בלבד!</p>
                     </div>
                     <button id="btn-buy-double-rifle" class="shop-buy-btn">קנה (350 🪙)</button>
+                </div>
+                <div class="shop-item-card weapon-card">
+                    <div class="shop-item-icon">🎯</div>
+                    <div class="shop-item-info">
+                        <h3>נשק מכוון</h3>
+                        <p>גם אם אתה כמעט פוגע באויב — הירייה עדיין מתבייתת ופוגעת בו!</p>
+                    </div>
+                    <button id="btn-buy-guided-rifle" class="shop-buy-btn">קנה (150 🪙)</button>
                 </div>
             </div>
 
