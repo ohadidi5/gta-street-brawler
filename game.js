@@ -508,6 +508,21 @@ class GTAStreetBrawlerGame {
                 } catch (_) {}
             }
 
+            if (this.gameMode === 'duel') {
+                if ((e.buttons & 3) === 3) {
+                    // Left + Right click together = Dash
+                    e.preventDefault();
+                    this.triggerPlayerDash();
+                    return;
+                }
+                if (e.button === 1) {
+                    // Scroll wheel click = Kick
+                    e.preventDefault();
+                    this.triggerPlayerHeavyAttack();
+                    return;
+                }
+            }
+
             if (e.button === 0) {
                 this.triggerPlayerLightCombo();
             } else if (e.button === 2) {
