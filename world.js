@@ -16,6 +16,7 @@ export class LosSantosWorld {
             maxX: 17.5,
             minZ: -17.5,
             maxZ: 9.3, // Street combat floor in front of the defense wall
+            y: 0,
             obstacles: []
         };
 
