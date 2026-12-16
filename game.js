@@ -3,13 +3,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const UnityHDRPGradeShader = {
     uniforms: {
         tDiffuse: { value: null },
-        aberration: { value: 0.0009 },
-        vignette: { value: 0.16 }
+        aberration: { value: 0.0008 },
+        vignette: { value: 0.22 },
+        time: { value: 0.0 }
     },
     vertexShader: `
         varying vec2 vUv;
@@ -22,7 +24,13 @@ const UnityHDRPGradeShader = {
         uniform sampler2D tDiffuse;
         uniform float aberration;
         uniform float vignette;
+        uniform float time;
         varying vec2 vUv;
+
+        float rand(vec2 co) {
+            return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        }
+
         void main() {
             vec2 dir = vUv - vec2(0.5);
             float dist = length(dir);
@@ -33,23 +41,28 @@ const UnityHDRPGradeShader = {
             float b = texture2D(tDiffuse, vUv - offset).b;
             vec3 col = vec3(r, g, b);
 
-            // Bright HDRP Filmic Boost (never crush linear shadows)
-            col *= 1.18;
+            // Photorealistic Filmic S-Curve & Shadow/Highlight Split-Toning
+            col *= 1.16;
+            col = mix(col, col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0)), 0.28);
             float luma = dot(col, vec3(0.299, 0.587, 0.114));
-            vec3 shadowTint = vec3(0.98, 1.0, 1.06);
-            vec3 highTint = vec3(1.06, 1.02, 0.96);
-            col *= mix(shadowTint, highTint, smoothstep(0.1, 0.85, luma));
+            vec3 shadowTint = vec3(0.94, 0.99, 1.08);
+            vec3 highTint = vec3(1.07, 1.02, 0.94);
+            col *= mix(shadowTint, highTint, smoothstep(0.08, 0.85, luma));
 
-            // Subtle outer edge vignette
-            col *= 1.0 - smoothstep(0.55, 1.15, dist) * vignette;
-            gl_FragColor = vec4(col, 1.0);
+            // Subtle cinematic film grain (removes dark gradient banding)
+            float grain = (rand(vUv + fract(time)) - 0.5) * 0.018;
+            col += grain;
+
+            // Cinematic outer edge vignette
+            col *= 1.0 - smoothstep(0.52, 1.15, dist) * vignette;
+            gl_FragColor = vec4(max(col, 0.0), 1.0);
         }
     `
 };
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js?v=58';
-import { LosSantosWorld } from './world.js?v=52';
+import { LosSantosWorld } from './world.js?v=60';
 import { SoundEngine } from './audio.js';
 
 class GTAStreetBrawlerGame {
@@ -83,14 +96,18 @@ class GTAStreetBrawlerGame {
 
         this.bloomPass = new UnrealBloomPass(
             new THREE.Vector2(window.innerWidth, window.innerHeight),
-            0.52, // strength
-            0.40, // radius
-            0.76  // threshold
+            0.44, // strength
+            0.55, // smooth atmospheric radius
+            0.72  // threshold
         );
         this.composer.addPass(this.bloomPass);
 
         this.hdrpPass = new ShaderPass(UnityHDRPGradeShader);
         this.composer.addPass(this.hdrpPass);
+
+        const pr = this.renderer.getPixelRatio();
+        this.smaaPass = new SMAAPass(window.innerWidth * pr, window.innerHeight * pr);
+        this.composer.addPass(this.smaaPass);
 
         this.outputPass = new OutputPass();
         this.composer.addPass(this.outputPass);
@@ -105,6 +122,19 @@ class GTAStreetBrawlerGame {
             bloodDecal: ProceduralTextures.createBloodDecalTexture(),
             clothNormal: ProceduralTextures.createClothNormalMap()
         };
+
+        // Maximize anisotropic filtering for razor-sharp street & wall textures at grazing angles
+        const maxAniso = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
+        for (const tex of [
+            this.textures.asphalt.map,
+            this.textures.asphalt.normalMap,
+            this.textures.asphalt.roughnessMap,
+            this.textures.brick.map,
+            this.textures.brick.normalMap,
+            this.textures.brick.emissiveMap
+        ]) {
+            if (tex) tex.anisotropy = maxAniso;
+        }
 
         // Build Los Santos Night Street Arena
         this.world = new LosSantosWorld(this.scene, this.textures);
@@ -2594,7 +2624,8 @@ class GTAStreetBrawlerGame {
             this.hitStopTimer -= rawDt;
             this.updateCamera(rawDt * 0.25);
             if (this.hdrpPass && this.hdrpPass.uniforms) {
-            this.hdrpPass.uniforms.aberration.value = this.isAimingScope ? 0.0028 : 0.0011;
+            this.hdrpPass.uniforms.aberration.value = this.isAimingScope ? 0.0024 : 0.0008;
+            this.hdrpPass.uniforms.time.value = this.elapsedTime;
         }
         this.composer.render();
             return;
@@ -2679,7 +2710,8 @@ class GTAStreetBrawlerGame {
         this.updateCamera(rawDt);
         this.updateHUD();
         if (this.hdrpPass && this.hdrpPass.uniforms) {
-            this.hdrpPass.uniforms.aberration.value = this.isAimingScope ? 0.0028 : 0.0011;
+            this.hdrpPass.uniforms.aberration.value = this.isAimingScope ? 0.0024 : 0.0008;
+            this.hdrpPass.uniforms.time.value = this.elapsedTime;
         }
         this.composer.render();
     }
