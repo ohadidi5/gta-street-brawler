@@ -31,23 +31,23 @@ export class ProceduralTextures {
         domeGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
         envScene.add(new THREE.Mesh(domeGeo, domeMat));
 
-        // Bright emissive panels simulating streetlights & neon reflections on wet asphalt and car paint
-        const neonColors = [0xff8833, 0x33bbff, 0xff2266, 0xffaa44, 0x44ffcc];
-        for (let i = 0; i < 14; i++) {
-            const angle = (i / 14) * Math.PI * 2;
+        // Bright emissive panels simulating streetlights, billboards & neon reflections on wet asphalt and car paint
+        const neonColors = [0xff8833, 0x33bbff, 0xff2266, 0xffaa44, 0x44ffcc, 0xe2e8f0];
+        for (let i = 0; i < 18; i++) {
+            const angle = (i / 18) * Math.PI * 2;
             const panel = new THREE.Mesh(
-                new THREE.PlaneGeometry(7, 3.5),
+                new THREE.PlaneGeometry(8, 4),
                 new THREE.MeshBasicMaterial({
                     color: neonColors[i % neonColors.length],
                     side: THREE.DoubleSide
                 })
             );
-            panel.position.set(Math.cos(angle) * 28, 5 + (i % 3) * 4, Math.sin(angle) * 28);
-            panel.lookAt(0, 2, 0);
+            panel.position.set(Math.cos(angle) * 26, 4 + (i % 4) * 3.5, Math.sin(angle) * 26);
+            panel.lookAt(0, 1.5, 0);
             envScene.add(panel);
         }
 
-        const envRT = pmrem.fromScene(envScene, 0.03);
+        const envRT = pmrem.fromScene(envScene, 0.02);
         pmrem.dispose();
         return envRT.texture;
     }
