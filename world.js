@@ -37,6 +37,7 @@ export class LosSantosWorld {
         this.defenseWallGroup = null;
         this.wallMaterial = null;
 
+        this.buildSkyDome();
         this.buildLighting();
         this.buildStreetAndBuildings();
         this.buildDefenseWall();
@@ -45,26 +46,85 @@ export class LosSantosWorld {
         this.buildRain();
     }
 
+    buildSkyDome() {
+        const skyGeo = new THREE.SphereGeometry(115, 32, 20);
+        const pos = skyGeo.attributes.position;
+        const colors = [];
+        for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i);
+            const t = THREE.MathUtils.clamp((y + 10) / 95, 0, 1);
+            const c = new THREE.Color().lerpColors(
+                new THREE.Color(0x1f1629), // Warm Los Santos city smog horizon
+                new THREE.Color(0x030610), // Deep midnight sky zenith
+                Math.pow(t, 0.58)
+            );
+            colors.push(c.r, c.g, c.b);
+        }
+        skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        const skyMat = new THREE.MeshBasicMaterial({
+            side: THREE.BackSide,
+            vertexColors: true,
+            fog: false
+        });
+        this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+        // Subtle starfield
+        const starCount = 420;
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(0.18 + Math.random() * 0.82);
+            const r = 104;
+            starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            starPositions[i * 3 + 1] = r * Math.cos(phi);
+            starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+        }
+        const starGeo = new THREE.BufferGeometry();
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMat = new THREE.PointsMaterial({ color: 0xcbd5e1, size: 0.45, transparent: true, opacity: 0.72, fog: false });
+        this.scene.add(new THREE.Points(starGeo, starMat));
+
+        // Glowing Full Moon + atmospheric halo
+        const moon = new THREE.Mesh(
+            new THREE.SphereGeometry(3.4, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0xe6f0ff, fog: false })
+        );
+        moon.position.set(42, 64, -68);
+        this.scene.add(moon);
+
+        const moonHalo = new THREE.Mesh(
+            new THREE.SphereGeometry(6.8, 20, 20),
+            new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.12, fog: false })
+        );
+        moonHalo.position.copy(moon.position);
+        this.scene.add(moonHalo);
+    }
+
     buildLighting() {
         // Cool urban moonlight + warm street bounce
-        const hemi = new THREE.HemisphereLight(0x6488c4, 0x261e1a, 1.25);
+        const hemi = new THREE.HemisphereLight(0x7aa2e3, 0x2a201b, 1.35);
         this.scene.add(hemi);
 
         // Key moonlight / high mast stadium-style streetlight with crisp shadows
-        const dirLight = new THREE.DirectionalLight(0xe0eeff, 2.05);
+        const dirLight = new THREE.DirectionalLight(0xe4f0ff, 2.25);
         dirLight.position.set(16, 26, 14);
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.width = 2048;
         dirLight.shadow.mapSize.height = 2048;
         dirLight.shadow.camera.near = 2;
         dirLight.shadow.camera.far = 65;
-        const d = 22;
+        const d = 21;
         dirLight.shadow.camera.left = -d;
         dirLight.shadow.camera.right = d;
         dirLight.shadow.camera.top = d;
         dirLight.shadow.camera.bottom = -d;
-        dirLight.shadow.bias = -0.0005;
+        dirLight.shadow.bias = -0.0004;
         this.scene.add(dirLight);
+
+        // Cool Cyan Back-Rim Light for 3-point cinematic silhouette separation
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+        rimLight.position.set(-16, 11, -18);
+        this.scene.add(rimLight);
 
         // Warm Sodium Streetlamps around the arena
         const lampPositions = [
@@ -131,9 +191,9 @@ export class LosSantosWorld {
         const mirrorGeo = new THREE.PlaneGeometry(42, 42);
         const groundMirror = new Reflector(mirrorGeo, {
             clipBias: 0.003,
-            textureWidth: Math.floor(window.innerWidth * 0.65),
-            textureHeight: Math.floor(window.innerHeight * 0.65),
-            color: 0x263244
+            textureWidth: Math.floor(window.innerWidth * 0.85),
+            textureHeight: Math.floor(window.innerHeight * 0.85),
+            color: 0x2c3b52
         });
         groundMirror.rotation.x = -Math.PI / 2;
         groundMirror.position.y = -0.015;
@@ -143,6 +203,36 @@ export class LosSantosWorld {
         road.rotation.x = -Math.PI / 2;
         road.receiveShadow = true;
         this.scene.add(road);
+
+        // Realistic Los Santos street lane markings (faded yellow double center line & crosswalk)
+        const yellowLineMat = new THREE.MeshStandardMaterial({
+            color: 0xd99b26,
+            roughness: 0.52,
+            metalness: 0.05,
+            transparent: true,
+            opacity: 0.72
+        });
+        for (const lx of [-0.18, 0.18]) {
+            const line = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 34), yellowLineMat);
+            line.rotation.x = -Math.PI / 2;
+            line.position.set(lx, 0.008, -1.0);
+            line.receiveShadow = true;
+            this.scene.add(line);
+        }
+        const whiteStripeMat = new THREE.MeshStandardMaterial({
+            color: 0xcbd5e1,
+            roughness: 0.55,
+            metalness: 0.05,
+            transparent: true,
+            opacity: 0.58
+        });
+        for (let cx = -14; cx <= 14; cx += 2.8) {
+            const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.6), whiteStripeMat);
+            stripe.rotation.x = -Math.PI / 2;
+            stripe.position.set(cx, 0.008, 7.6);
+            stripe.receiveShadow = true;
+            this.scene.add(stripe);
+        }
 
         // Concrete curbs & sidewalks framing the 36x36 combat street
         const curbMat = new THREE.MeshStandardMaterial({
