@@ -10,7 +10,7 @@
         // Universal Auto-Update & Cache Bypass
         // 1. If user visits bare URL without fresh query, automatically redirect to unique timestamp
         (function() {
-            const BUILD_VERSION = "20261217_v65";
+            const BUILD_VERSION = "20261217_v66";
             const urlParams = new URLSearchParams(window.location.search);
             const currentVer = urlParams.get('v');
 
@@ -103,8 +103,11 @@
         <button id="btn-duel-dash" class="duel-act-btn dash" title="דאש (שמאל + ימין ביחד)">⚡ דאש</button>
         <button id="btn-duel-block" class="duel-act-btn block" title="התגוננות (קליק ימני)">🛡️ התגוננות</button>
         <button id="btn-openworld-car" class="duel-act-btn car hidden" title="כנס / צא מרכב (F)">🚗 רכב (F)</button>
+        <button id="btn-openworld-gun" class="duel-act-btn gun hidden" title="שלוף / החזר אקדח (1)">🔫 אקדח (1)</button>
     </div>
 
+    <div id="openworld-crosshair" class="hidden"></div>
+    <div id="heist-status-hud" class="hidden">💎 איים על המוכר עם אקדח או ירה בו כדי לשדוד!</div>
     <div id="car-prompt" class="hidden">לחץ <kbd>F</kbd> או 🚗 כדי להיכנס לרכב</div>
     <div id="car-speed-hud" class="hidden"><span id="car-speed-val">0</span> קמ"ש</div>
     <div id="radar-wrap" class="hidden"><canvas id="radar-canvas" width="140" height="140"></canvas></div>
