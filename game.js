@@ -62,7 +62,7 @@ const UnityHDRPGradeShader = {
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js?v=58';
-import { LosSantosWorld } from './world.js?v=61';
+import { LosSantosWorld } from './world.js?v=63';
 import { SoundEngine } from './audio.js';
 
 class GTAStreetBrawlerGame {
