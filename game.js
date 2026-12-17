@@ -62,7 +62,7 @@ const UnityHDRPGradeShader = {
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js?v=58';
-import { LosSantosWorld } from './world.js?v=65';
+import { LosSantosWorld } from './world.js?v=66';
 import { SoundEngine } from './audio.js';
 
 class GTAStreetBrawlerGame {
@@ -193,6 +193,10 @@ class GTAStreetBrawlerGame {
         this.duelBoss = null;
         this.drivingCar = null;
         this.isBlockHeld = false;
+        this.hasPistolOut = false;
+        this.jewelryClerk = null;
+        this.jewelryThreatTimer = 0;
+        this.jewelryResetTimer = 0;
         this.combo = 0;
         this.maxCombo = 0;
         this.comboTimer = 0;
@@ -268,6 +272,9 @@ class GTAStreetBrawlerGame {
         document.getElementById('duel-hud')?.classList.toggle('hidden', !isDuel);
         document.getElementById('duel-action-buttons')?.classList.toggle('hidden', !isMeleeMode);
         document.getElementById('btn-openworld-car')?.classList.toggle('hidden', !isOpen);
+        document.getElementById('btn-openworld-gun')?.classList.toggle('hidden', !isOpen);
+        document.getElementById('openworld-crosshair')?.classList.toggle('hidden', !(isOpen && this.hasPistolOut && !this.drivingCar));
+        document.getElementById('heist-status-hud')?.classList.add('hidden');
         document.getElementById('radar-wrap')?.classList.toggle('hidden', !isOpen);
         if (!isOpen) {
             document.getElementById('car-prompt')?.classList.add('hidden');
@@ -295,14 +302,21 @@ class GTAStreetBrawlerGame {
         document.getElementById('mode-openworld-btn')?.classList.toggle('active', this.gameMode === 'openworld');
         for (const e of this.enemies) e.destroy();
         for (const c of this.corpses) c.destroy();
+        if (this.jewelryClerk) { this.jewelryClerk.destroy(); this.jewelryClerk = null; }
         this.enemies = [];
         this.corpses = [];
         this.duelBoss = null;
         this.lockedTarget = null;
+        this.hasPistolOut = false;
+        this.jewelryThreatTimer = 0;
+        this.jewelryResetTimer = 0;
+        this.world.setJewelryRobbedVisual(false);
         this.setupPlayer();
         this.applyModeUI();
         if (this.gameMode === 'duel') {
             this.spawnDuelOpponent();
+        } else if (this.gameMode === 'openworld') {
+            this.spawnJewelryClerk();
         } else if (this.gameMode === 'waves') {
             this.spawnWave(1);
         }
@@ -509,6 +523,9 @@ class GTAStreetBrawlerGame {
 
             if (e.code === 'KeyQ' && !e.repeat) {
                 if (this.gameMode === 'waves') this.toggleScopeAim();
+                else if (this.gameMode === 'openworld') this.togglePistol();
+            } else if (e.code === 'Digit1' && !e.repeat) {
+                if (this.gameMode === 'openworld') this.togglePistol();
             } else if (e.code === 'KeyE' || e.code === 'KeyK') {
                 this.triggerPlayerHeavyAttack();
             } else if (e.code === 'KeyJ') {
@@ -879,6 +896,12 @@ class GTAStreetBrawlerGame {
             const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.sound.init(); this.toggleEnterExitCar(); };
             openCarBtn.addEventListener('click', fn);
             openCarBtn.addEventListener('touchstart', fn, { passive: false });
+        }
+        const openGunBtn = document.getElementById('btn-openworld-gun');
+        if (openGunBtn) {
+            const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.sound.init(); this.togglePistol(); };
+            openGunBtn.addEventListener('click', fn);
+            openGunBtn.addEventListener('touchstart', fn, { passive: false });
         }
 
         // 1v1 Action Buttons (Punch, Kick, Dash, Block)
@@ -1254,6 +1277,11 @@ class GTAStreetBrawlerGame {
     triggerPlayerLightCombo() {
         if (!this.player || this.player.state === 'dead' || this.drivingCar) return;
 
+        if (this.gameMode === 'openworld' && this.hasPistolOut) {
+            this.fireOpenWorldPistol();
+            return;
+        }
+
         if (this.gameMode === 'duel' || this.gameMode === 'openworld') {
             this.snapPlayerAimToTarget(3.8);
             const comboTypes = ['jab', 'cross', 'uppercut'];
@@ -1444,6 +1472,152 @@ class GTAStreetBrawlerGame {
 
         if (move.lengthSq() > 0.001) move.normalize();
         return move;
+    }
+
+    spawnJewelryClerk() {
+        if (this.jewelryClerk) {
+            this.jewelryClerk.destroy();
+            this.jewelryClerk = null;
+        }
+        if (!this.world || !this.world.jewelryStore) return;
+        const cp = this.world.jewelryStore.clerkPos;
+        this.jewelryClerk = new Fighter(this.scene, {
+            name: 'מוכר תכשיטים',
+            archetype: 'brawler',
+            x: cp.x,
+            y: 0,
+            z: cp.z,
+            rotY: 0,
+            scale: 1.0,
+            maxHp: 100,
+            speed: 0,
+            damageMult: 0,
+            skinColor: 0xd9a077,
+            topColor: 0x0f172a,
+            pantsColor: 0x1e293b,
+            accentColor: 0x38bdf8
+        }, this.textures.clothNormal);
+    }
+
+    togglePistol() {
+        if (this.gameMode !== 'openworld' || this.drivingCar || !this.player || this.player.state === 'dead') return;
+        this.hasPistolOut = !this.hasPistolOut;
+        const btn = document.getElementById('btn-openworld-gun');
+        const ch = document.getElementById('openworld-crosshair');
+        if (btn) {
+            btn.classList.toggle('active', this.hasPistolOut);
+            btn.textContent = this.hasPistolOut ? '🔫 החזר אקדח (1)' : '🔫 אקדח (1)';
+        }
+        if (ch) ch.classList.toggle('hidden', !this.hasPistolOut);
+        this.sound.playBlock(true);
+        this.spawnFloatingMarker(this.player.position, this.hasPistolOut ? '🔫 שלפת אקדח!' : 'החזרת אקדח', '');
+    }
+
+    fireOpenWorldPistol() {
+        if (!this.player || this.player.state === 'dead' || !this.hasPistolOut) return;
+        this.sound.playGunshot();
+        this.camShake = 0.08;
+        this.spawnMuzzleFlash();
+
+        // Face camera direction
+        const lookDir = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
+        this.player.targetRotationY = Math.atan2(lookDir.x, lookDir.z);
+        this.player.rotationY = this.player.targetRotationY;
+        this.player.root.rotation.y = this.player.rotationY;
+        this.player.startAttack('shoot');
+
+        // Check if aiming at the Jewelry Store Clerk!
+        if (this.jewelryClerk && this.jewelryClerk.state !== 'dead') {
+            this.aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+            const clerkPt = this.jewelryClerk.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+            const distToRay = this.aimRaycaster.ray.distanceToPoint(clerkPt);
+            const distFromPlayer = this.player.position.distanceTo(this.jewelryClerk.position);
+            if (distToRay < 1.1 && distFromPlayer < 16) {
+                const kb = lookDir.clone().multiplyScalar(5.0);
+                const res = this.jewelryClerk.applyDamage(150, kb, { knockdown: true, guardBreak: true });
+                this.spawnBloodSpray(clerkPt, lookDir, 14);
+                this.spawnFloatingMarker(this.jewelryClerk.position, `💥 -${res.damageDealt}`, 'crit');
+                if (this.world.jewelryStore && !this.world.jewelryStore.robbed) {
+                    this.completeJewelryHeist('shot');
+                }
+            }
+        }
+    }
+
+    updateJewelryHeist(dt) {
+        if (this.gameMode !== 'openworld' || !this.world || !this.world.jewelryStore) return;
+        const store = this.world.jewelryStore;
+        const hudEl = document.getElementById('heist-status-hud');
+
+        if (store.robbed) {
+            if (hudEl) hudEl.classList.add('hidden');
+            this.jewelryResetTimer -= dt;
+            if (this.jewelryResetTimer <= 0) {
+                this.world.setJewelryRobbedVisual(false);
+                this.jewelryThreatTimer = 0;
+                this.spawnJewelryClerk();
+            }
+            return;
+        }
+
+        if (!this.jewelryClerk || this.jewelryClerk.state === 'dead') {
+            if (hudEl) hudEl.classList.add('hidden');
+            return;
+        }
+
+        const dist = this.player.position.distanceTo(this.jewelryClerk.position);
+        if (dist < 9.5 && !this.drivingCar) {
+            if (this.hasPistolOut) {
+                const toClerk = new THREE.Vector3().subVectors(this.jewelryClerk.position, this.player.position).setY(0).normalize();
+                const camFwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
+                const aimingAtClerk = camFwd.dot(toClerk) > 0.55;
+                if (aimingAtClerk) {
+                    this.jewelryThreatTimer += dt;
+                    this.jewelryClerk.state = 'hitstun';
+                    this.jewelryClerk.stateTimer = 0;
+                    const pct = Math.min(100, Math.round((this.jewelryThreatTimer / 0.85) * 100));
+                    if (hudEl) {
+                        hudEl.textContent = `😨 המוכר מאוים! שמור כוונת על המוכר... (${pct}%)`;
+                        hudEl.classList.remove('hidden');
+                    }
+                    if (this.jewelryThreatTimer >= 0.85) {
+                        this.completeJewelryHeist('threat');
+                    }
+                } else if (hudEl) {
+                    this.jewelryThreatTimer = Math.max(0, this.jewelryThreatTimer - dt);
+                    hudEl.textContent = '💎 כוון את האקדח על המוכר או ירה בו כדי לשדוד!';
+                    hudEl.classList.remove('hidden');
+                }
+            } else {
+                this.jewelryThreatTimer = 0;
+                if (hudEl) {
+                    hudEl.textContent = '💎 שלוף אקדח (לחץ 1) כדי לאיים על המוכר ולשדוד!';
+                    hudEl.classList.remove('hidden');
+                }
+            }
+        } else {
+            this.jewelryThreatTimer = 0;
+            if (hudEl) hudEl.classList.add('hidden');
+        }
+    }
+
+    completeJewelryHeist(method) {
+        if (!this.world || !this.world.jewelryStore || this.world.jewelryStore.robbed) return;
+        this.world.setJewelryRobbedVisual(true);
+        this.jewelryResetTimer = 35.0;
+        this.cash += 250;
+        try { localStorage.setItem('gta_brawler_coins', String(this.cash)); } catch (_) {}
+        this.wantedLevel = Math.min(5, Math.max(this.wantedLevel, method === 'shot' ? 4 : 3));
+        this.updateWantedStars();
+        this.sound.playBlock(true);
+        this.spawnSparks(this.world.jewelryStore.clerkPos.clone().add(new THREE.Vector3(0, 1.2, 1.5)), 24, 0x38bdf8);
+        this.spawnFloatingMarker(
+            this.player.position,
+            method === 'shot' ? '💎 שדדת את התכשיטים! +250 🪙' : '😨 המוכר נכנע! +250 🪙',
+            'crit'
+        );
+        document.getElementById('heist-status-hud')?.classList.add('hidden');
+        this.updateHUD();
     }
 
     getNearestCar(maxDist = 4.5) {
@@ -2303,10 +2477,15 @@ class GTAStreetBrawlerGame {
 
         for (const e of this.enemies) e.destroy();
         for (const c of this.corpses) c.destroy();
+        if (this.jewelryClerk) { this.jewelryClerk.destroy(); this.jewelryClerk = null; }
         this.enemies = [];
         this.corpses = [];
         this.duelBoss = null;
         this.lockedTarget = null;
+        this.hasPistolOut = false;
+        this.jewelryThreatTimer = 0;
+        this.jewelryResetTimer = 0;
+        this.world.setJewelryRobbedVisual(false);
 
         if (this.drivingCar) {
             this.drivingCar.isPlayerDriven = false;
@@ -2318,6 +2497,8 @@ class GTAStreetBrawlerGame {
         this.updateWeaponHUD();
         if (this.gameMode === 'duel') {
             this.spawnDuelOpponent();
+        } else if (this.gameMode === 'openworld') {
+            this.spawnJewelryClerk();
         } else if (this.gameMode === 'waves') {
             this.spawnWave(1);
         }
@@ -2763,6 +2944,23 @@ class GTAStreetBrawlerGame {
             ctx.fillRect(ix - 2.5, iz - 2.5, 5, 5);
         }
 
+        // Jewelry Store Blip in Open World
+        if (this.gameMode === 'openworld' && this.world.jewelryStore && !this.world.jewelryStore.robbed) {
+            const jx = (this.world.jewelryStore.x - px) * scale;
+            const jz = (this.world.jewelryStore.z - pz) * scale;
+            ctx.fillStyle = '#38bdf8';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(jx, jz - 6);
+            ctx.lineTo(jx + 6, jz);
+            ctx.lineTo(jx, jz + 6);
+            ctx.lineTo(jx - 6, jz);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+
         // Enemy Red Blips (GTA V Radar style)
         for (const e of this.enemies) {
             if (e.state === 'dead') continue;
@@ -2905,6 +3103,7 @@ class GTAStreetBrawlerGame {
                 }
                 this.updateEnemiesAI(dt);
                 if (this.gameMode === 'waves') this.updateCannon(dt);
+                if (this.gameMode === 'openworld') this.updateJewelryHeist(dt);
                 this.resolveCombatHits();
             }
 
@@ -2918,6 +3117,9 @@ class GTAStreetBrawlerGame {
                 // Update player on defense wall (or street arena in 1v1 duel / openworld / game over)
                 const playerBounds = (this.isGameOver || this.gameMode === 'duel' || this.gameMode === 'openworld') ? activeArenaBounds : this.world.wallBounds;
                 this.player.update(dt, playerBounds, realDt);
+                if (this.jewelryClerk) {
+                    this.jewelryClerk.update(dt, activeArenaBounds, realDt);
+                }
 
                 let aliveEnemies = 0;
                 for (let i = this.enemies.length - 1; i >= 0; i--) {
