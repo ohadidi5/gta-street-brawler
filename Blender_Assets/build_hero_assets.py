@@ -468,7 +468,235 @@ def build_city_building_glb():
     print(f"Exported {out_path}")
 
 
+def build_palm_tree_glb():
+    """Sculpts a realistic curved Los Santos palm tree with arched fronds and coconuts."""
+    clear_scene()
+
+    bark = make_pbr("Palm_Bark", (0.28, 0.19, 0.12), metallic=0.0, roughness=0.88)
+    frond_mat = make_pbr("Palm_Frond", (0.09, 0.34, 0.11), metallic=0.05, roughness=0.58)
+    coconut_mat = make_pbr("Palm_Coconut", (0.20, 0.12, 0.06), metallic=0.0, roughness=0.72)
+
+    # Segmented curved trunk (10 tapered segments)
+    segments = 10
+    total_h = 5.4
+    for i in range(segments):
+        t0 = i / segments
+        t1 = (i + 1) / segments
+        z = (t0 + t1) * 0.5 * total_h
+        x = math.sin(t0 * 1.4) * 0.35
+        r_bot = 0.28 * (1 - t0 * 0.42)
+        r_top = 0.28 * (1 - t1 * 0.42)
+        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=r_bot, radius2=r_top, depth=total_h / segments + 0.08, location=(x, 0, z))
+        seg = bpy.context.active_object
+        seg.rotation_euler.y = math.cos(t0 * 1.4) * 0.08
+        set_smooth(seg)
+        seg.data.materials.append(bark)
+
+    top_x = math.sin(1.4) * 0.35
+    top_z = total_h
+
+    # Coconuts cluster
+    for ci in range(4):
+        ang = ci * (math.pi / 2) + 0.4
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.14, location=(top_x + math.cos(ang) * 0.22, math.sin(ang) * 0.22, top_z - 0.18))
+        coc = bpy.context.active_object
+        set_smooth(coc)
+        coc.data.materials.append(coconut_mat)
+
+    # 10 arched drooping palm fronds
+    for fi in range(10):
+        ang = (fi / 10) * math.pi * 2
+        tilt = 0.25 if fi % 2 == 0 else 0.55
+        # Inner + outer blade segments for natural arch
+        for seg_idx, (dist, dz, pitch, blen, bwid) in enumerate([
+            (0.95, 0.22 - tilt * 0.1, 0.22 + tilt * 0.3, 1.9, 0.48),
+            (2.25, -0.18 - tilt * 0.35, 0.72 + tilt * 0.35, 1.5, 0.34)
+        ]):
+            fx = top_x + math.cos(ang) * dist
+            fy = math.sin(ang) * dist
+            fz = top_z + dz
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(fx, fy, fz))
+            fr = bpy.context.active_object
+            fr.scale = (blen, bwid, 0.03)
+            bpy.ops.object.transform_apply(scale=True)
+            fr.rotation_euler = (0, pitch, ang)
+            add_bevel(fr, 0.01, 2)
+            set_smooth(fr)
+            fr.data.materials.append(frond_mat)
+
+    out_path = os.path.join(OUT_DIR, "palm_tree.glb")
+    export_blender_scene_to_glb(out_path)
+    print(f"Exported {out_path}")
+
+
+def build_streetlamp_glb():
+    """Sculpts a realistic urban cast-iron & aluminum cobra-head streetlamp (origin at pole base, arm extends +Z in glTF)."""
+    clear_scene()
+
+    iron = make_pbr("Lamp_CastIron", (0.12, 0.14, 0.17), metallic=0.86, roughness=0.38)
+    alum = make_pbr("Lamp_Aluminum", (0.36, 0.39, 0.44), metallic=0.90, roughness=0.28)
+    lens = make_pbr("Lamp_SodiumLens", (1.0, 0.74, 0.38), emission=(1.0, 0.74, 0.38), emission_strength=14.0)
+
+    # Flanged octagonal base pedestal
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.28, depth=0.45, location=(0, 0, 0.225))
+    base = bpy.context.active_object
+    add_bevel(base, 0.02, 2)
+    set_smooth(base)
+    base.data.materials.append(iron)
+
+    # Tapered pole shaft (height 6.2m)
+    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.14, radius2=0.08, depth=5.8, location=(0, 0, 3.35))
+    pole = bpy.context.active_object
+    set_smooth(pole)
+    pole.data.materials.append(iron)
+
+    # Curved gooseneck arm extending along -Y (becomes +Z in glTF)
+    for si, (ay, az, pitch) in enumerate([(-0.45, 6.28, -0.25), (-1.25, 6.42, -0.05)]):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.055, depth=0.95, location=(0, ay, az), rotation=(math.pi / 2 + pitch, 0, 0))
+        arm = bpy.context.active_object
+        set_smooth(arm)
+        arm.data.materials.append(iron)
+
+    # Cobra-head luminaire housing
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -1.78, 6.42))
+    head = bpy.context.active_object
+    head.scale = (0.38, 0.72, 0.16)
+    bpy.ops.object.transform_apply(scale=True)
+    add_bevel(head, 0.03, 3)
+    set_smooth(head)
+    head.data.materials.append(alum)
+
+    # Glowing sodium lens underneath
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -1.80, 6.33))
+    lns = bpy.context.active_object
+    lns.scale = (0.28, 0.52, 0.04)
+    bpy.ops.object.transform_apply(scale=True)
+    lns.data.materials.append(lens)
+
+    out_path = os.path.join(OUT_DIR, "streetlamp.glb")
+    export_blender_scene_to_glb(out_path)
+    print(f"Exported {out_path}")
+
+
+def build_oil_barrel_glb():
+    """Sculpts a realistic ribbed steel oil drum with rolled rims and glowing embers."""
+    clear_scene()
+
+    rust_steel = make_pbr("Barrel_RustedSteel", (0.22, 0.15, 0.13), metallic=0.72, roughness=0.62)
+    rim_steel = make_pbr("Barrel_Rim", (0.14, 0.13, 0.14), metallic=0.82, roughness=0.45)
+    embers = make_pbr("Barrel_Embers", (1.0, 0.32, 0.04), emission=(1.0, 0.32, 0.04), emission_strength=10.0)
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.44, depth=1.14, location=(0, 0, 0.57))
+    drum = bpy.context.active_object
+    set_smooth(drum)
+    drum.data.materials.append(rust_steel)
+
+    # Rolled top, bottom & mid reinforcing ribs
+    for rz in (0.04, 0.38, 0.76, 1.11):
+        bpy.ops.mesh.primitive_torus_add(major_segments=24, minor_segments=8, major_radius=0.44, minor_radius=0.025, location=(0, 0, rz))
+        rib = bpy.context.active_object
+        set_smooth(rib)
+        rib.data.materials.append(rim_steel)
+
+    # Glowing charcoal/ember bed near top opening
+    bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.38, depth=0.06, location=(0, 0, 1.08))
+    emb = bpy.context.active_object
+    emb.data.materials.append(embers)
+
+    out_path = os.path.join(OUT_DIR, "oil_barrel.glb")
+    export_blender_scene_to_glb(out_path)
+    print(f"Exported {out_path}")
+
+
+def build_police_car_glb():
+    """Sculpts a realistic LSPD Police Interceptor with black/white livery, push-bar, and lightbar."""
+    clear_scene()
+
+    black_paint = make_pbr("Police_Black", (0.04, 0.05, 0.07), metallic=0.72, roughness=0.16, coat=1.0)
+    white_paint = make_pbr("Police_White", (0.90, 0.92, 0.95), metallic=0.35, roughness=0.18, coat=1.0)
+    glass = make_pbr("Police_Glass", (0.02, 0.05, 0.09), metallic=0.85, roughness=0.05, coat=1.0)
+    steel = make_pbr("Police_Steel", (0.15, 0.17, 0.20), metallic=0.88, roughness=0.28)
+    head_glow = make_pbr("Police_Headlight", (0.88, 0.96, 1.0), emission=(0.88, 0.96, 1.0), emission_strength=14.0)
+    tail_glow = make_pbr("Police_Taillight", (1.0, 0.06, 0.06), emission=(1.0, 0.06, 0.06), emission_strength=12.0)
+
+    # Sculpted interceptor lower chassis (black front/rear)
+    mesh = bpy.data.meshes.new("Police_BodyMesh")
+    body = bpy.data.objects.new("Police_Body", mesh)
+    bpy.context.collection.objects.link(body)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+    for v in bm.verts:
+        v.co.x *= 2.16
+        v.co.y *= 4.76
+        v.co.z = (v.co.z + 0.5) * 0.68 + 0.24
+        if v.co.y > 1.0 and v.co.z > 0.68:
+            v.co.z -= (v.co.y - 1.0) * 0.11
+    bm.to_mesh(mesh)
+    bm.free()
+    add_bevel(body, 0.05, 3)
+    set_smooth(body)
+    body.data.materials.append(black_paint)
+
+    # Classic LSPD White Doors & Roof Panel
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.15, 0.60))
+    doors = bpy.context.active_object
+    doors.scale = (2.19, 1.85, 0.58)
+    bpy.ops.object.transform_apply(scale=True)
+    add_bevel(doors, 0.02, 2)
+    doors.data.materials.append(white_paint)
+
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.20, 1.15))
+    cabin = bpy.context.active_object
+    cabin.scale = (1.76, 2.08, 0.54)
+    bpy.ops.object.transform_apply(scale=True)
+    for v in cabin.data.vertices:
+        if v.co.z > 1.15:
+            v.co.x *= 0.86
+            v.co.y *= 0.82
+    add_bevel(cabin, 0.04, 3)
+    set_smooth(cabin)
+    cabin.data.materials.append(glass)
+
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.20, 1.43))
+    roof = bpy.context.active_object
+    roof.scale = (1.50, 1.66, 0.06)
+    bpy.ops.object.transform_apply(scale=True)
+    add_bevel(roof, 0.02, 2)
+    roof.data.materials.append(white_paint)
+
+    # Heavy Police Push-Bar Bullbar on front (+Y)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 2.46, 0.50))
+    bar = bpy.context.active_object
+    bar.scale = (1.28, 0.14, 0.36)
+    bpy.ops.object.transform_apply(scale=True)
+    add_bevel(bar, 0.02, 2)
+    bar.data.materials.append(steel)
+
+    # LED Headlights & Taillights
+    for lx in (-0.72, 0.72):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(lx, 2.38, 0.62))
+        hl = bpy.context.active_object
+        hl.scale = (0.42, 0.08, 0.12)
+        bpy.ops.object.transform_apply(scale=True)
+        hl.data.materials.append(head_glow)
+
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(lx, -2.38, 0.72))
+        tl = bpy.context.active_object
+        tl.scale = (0.46, 0.08, 0.14)
+        bpy.ops.object.transform_apply(scale=True)
+        tl.data.materials.append(tail_glow)
+
+    out_path = os.path.join(OUT_DIR, "police_car.glb")
+    export_blender_scene_to_glb(out_path)
+    print(f"Exported {out_path}")
+
+
 if __name__ == "__main__":
     build_cannon_glb()
     build_sports_car_glb()
     build_city_building_glb()
+    build_palm_tree_glb()
+    build_streetlamp_glb()
+    build_oil_barrel_glb()
+    build_police_car_glb()
