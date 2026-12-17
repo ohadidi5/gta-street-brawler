@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const glbLoader = new GLTFLoader();
+const glbCache = new Map();
+function loadBlenderGLB(url) {
+    if (!glbCache.has(url)) {
+        glbCache.set(url, new Promise((resolve) => {
+            glbLoader.load(url, (gltf) => resolve(gltf.scene), undefined, () => resolve(null));
+        }));
+    }
+    return glbCache.get(url);
+}
 
 /**
  * Los Santos Night Street Arena (Davis Ave / Back Alley)
@@ -542,6 +554,25 @@ export class LosSantosWorld {
         this.cannonBarrel = barrelGroup;
         this.cannonMuzzle = muzzleNode;
         this.cannonRecoil = 0;
+
+        // Upgrade barrel with real Blender 5.3 sculpted PBR GLB model
+        loadBlenderGLB('./assets/wall_cannon.glb?v=63').then((scene) => {
+            if (!scene) return;
+            const blenderCannon = scene.clone();
+            blenderCannon.traverse((obj) => {
+                if (obj.isMesh) {
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                }
+            });
+            // Remove procedural fallback meshes (keep muzzleNode)
+            for (let i = barrelGroup.children.length - 1; i >= 0; i--) {
+                if (barrelGroup.children[i] !== muzzleNode) {
+                    barrelGroup.remove(barrelGroup.children[i]);
+                }
+            }
+            barrelGroup.add(blenderCannon);
+        });
     }
 
     setCannonVisible(visible) {
@@ -864,28 +895,31 @@ export class LosSantosWorld {
             metalness: 0.94
         });
 
+        const bodyGroup = new THREE.Group();
+        car.add(bodyGroup);
+
         // Lower body chassis
         const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.66, 4.7), paintMat);
         chassis.position.y = 0.58;
         chassis.castShadow = true;
         chassis.receiveShadow = true;
-        car.add(chassis);
+        bodyGroup.add(chassis);
 
         // Sculpted hood & rear trunk deck
         const hood = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.14, 1.45), paintMat);
         hood.position.set(0, 0.92, 1.52);
         hood.rotation.x = 0.06;
-        car.add(hood);
+        bodyGroup.add(hood);
 
         // Cabin & sloped windshields
         const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.80, 0.56, 2.05), roofMat);
         cabin.position.set(0, 1.18, -0.20);
         cabin.castShadow = true;
-        car.add(cabin);
+        bodyGroup.add(cabin);
 
         const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.52, 2.12), glassMat);
         windshield.position.set(0, 1.16, -0.20);
-        car.add(windshield);
+        bodyGroup.add(windshield);
 
         // Chrome bumpers & front grille
         const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.20, 0.22), chromeMat);
@@ -903,7 +937,26 @@ export class LosSantosWorld {
         mirrorL.position.set(1.12, 0.98, 0.65);
         const mirrorR = mirrorL.clone();
         mirrorR.position.x = -1.12;
-        car.add(frontBumper, rearBumper, grille, mirrorL, mirrorR);
+        bodyGroup.add(frontBumper, rearBumper, grille, mirrorL, mirrorR);
+
+        // Upgrade non-police cars with sculpted Blender 5.3 GT Sports Car GLB model
+        if (!isPolice) {
+            loadBlenderGLB('./assets/sports_car.glb?v=63').then((scene) => {
+                if (!scene) return;
+                const blenderCar = scene.clone();
+                blenderCar.traverse((obj) => {
+                    if (obj.isMesh) {
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                        if (obj.material && obj.material.name === 'Car_ClearcoatPaint') {
+                            obj.material = paintMat;
+                        }
+                    }
+                });
+                car.remove(bodyGroup);
+                car.add(blenderCar);
+            });
+        }
 
         // Wheels with metallic alloy rims
         const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 20);
