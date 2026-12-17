@@ -350,10 +350,19 @@ export class LosSantosWorld {
             [18, 52, -58, 15, 14],
             [42, 40, -50, 12, 12]
         ];
-        towerOffsets.forEach(([x, h, z, w, d]) => {
+        towerOffsets.forEach(([x, h, z, w, d], idx) => {
             const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
             tower.position.set(x, h / 2, z);
-            this.scene.add(tower);
+            this.arenaWallsGroup.add(tower);
+            loadBlenderGLB('./assets/city_building.glb?v=64').then((scene) => {
+                if (!scene) return;
+                const bModel = scene.clone();
+                bModel.scale.set(w, h, d);
+                bModel.position.set(x, 0, z);
+                bModel.rotation.y = (idx % 4) * (Math.PI / 2);
+                this.arenaWallsGroup.remove(tower);
+                this.arenaWallsGroup.add(bModel);
+            });
         });
     }
 
@@ -751,12 +760,27 @@ export class LosSantosWorld {
             pad.receiveShadow = true;
             g.add(pad);
 
-            // Tower building
+            // Tower building (instant fallback replaced by Blender 5.3 sculpted city_building.glb)
             const bldg = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), blockMat);
             bldg.position.set(b.x, b.h / 2, b.z);
             bldg.castShadow = true;
             bldg.receiveShadow = true;
             g.add(bldg);
+            loadBlenderGLB('./assets/city_building.glb?v=64').then((scene) => {
+                if (!scene) return;
+                const bModel = scene.clone();
+                bModel.scale.set(b.w, b.h, b.d);
+                bModel.position.set(b.x, 0, b.z);
+                bModel.rotation.y = (idx % 4) * (Math.PI / 2);
+                bModel.traverse((obj) => {
+                    if (obj.isMesh) {
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                    }
+                });
+                g.remove(bldg);
+                g.add(bModel);
+            });
 
             // Register collision box/radius so player & cars cannot drive inside buildings
             this.openWorldObstacles.push({
