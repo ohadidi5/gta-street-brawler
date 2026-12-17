@@ -170,20 +170,37 @@ export class LosSantosWorld {
             pl.position.set(x, y, z);
             this.scene.add(pl);
 
-            // Physical Pole
+            // Physical Pole + Arm + Fixture (fallback replaced by Blender 5.3 sculpted streetlamp.glb)
+            const lampGroup = new THREE.Group();
             const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, y, 10), poleMat);
             pole.position.set(x * 1.12, y / 2, z * 1.12);
             pole.castShadow = true;
-            this.scene.add(pole);
+            lampGroup.add(pole);
 
             const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.1), poleMat);
             arm.position.set(x * 1.05, y, z * 1.05);
             arm.lookAt(0, y, 0);
-            this.scene.add(arm);
+            lampGroup.add(arm);
 
             const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.28), bulbMat);
             fixture.position.set(x, y - 0.06, z);
-            this.scene.add(fixture);
+            lampGroup.add(fixture);
+            this.scene.add(lampGroup);
+
+            loadBlenderGLB('./assets/streetlamp.glb?v=65').then((scene) => {
+                if (!scene) return;
+                const lampModel = scene.clone();
+                lampModel.position.set(x * 1.12, 0, z * 1.12);
+                lampModel.lookAt(0, 0, 0);
+                lampModel.traverse((obj) => {
+                    if (obj.isMesh) {
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                    }
+                });
+                this.scene.remove(lampGroup);
+                this.scene.add(lampModel);
+            });
 
             // Unity HDRP-style Volumetric God-Ray Light Cone under streetlamps
             const coneGeo = new THREE.ConeGeometry(3.4, y, 20, 1, true);
@@ -791,15 +808,31 @@ export class LosSantosWorld {
                 radius: Math.max(b.w, b.d) * 0.52
             });
 
-            // Los Santos Palm Trees at block corners
+            // Los Santos Palm Trees at block corners (upgraded with Blender 5.3 sculpted palm_tree.glb)
             if (idx % 2 === 0) {
                 const px = b.x + (b.w * 0.5 + 1.2) * (b.x > 0 ? -1 : 1);
                 const pz = b.z + (b.d * 0.5 + 1.2) * (b.z > 0 ? -1 : 1);
+                const palmFallback = new THREE.Group();
                 const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 5.2, 7), trunkMat);
                 trunk.position.set(px, 2.6, pz);
                 const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.4, 7), palmMat);
                 crown.position.set(px, 5.4, pz);
-                g.add(trunk, crown);
+                palmFallback.add(trunk, crown);
+                g.add(palmFallback);
+                loadBlenderGLB('./assets/palm_tree.glb?v=65').then((scene) => {
+                    if (!scene) return;
+                    const palmModel = scene.clone();
+                    palmModel.position.set(px, 0, pz);
+                    palmModel.rotation.y = (idx * 1.7) % (Math.PI * 2);
+                    palmModel.traverse((obj) => {
+                        if (obj.isMesh) {
+                            obj.castShadow = true;
+                            obj.receiveShadow = true;
+                        }
+                    });
+                    g.remove(palmFallback);
+                    g.add(palmModel);
+                });
             }
         });
 
@@ -963,24 +996,23 @@ export class LosSantosWorld {
         mirrorR.position.x = -1.12;
         bodyGroup.add(frontBumper, rearBumper, grille, mirrorL, mirrorR);
 
-        // Upgrade non-police cars with sculpted Blender 5.3 GT Sports Car GLB model
-        if (!isPolice) {
-            loadBlenderGLB('./assets/sports_car.glb?v=63').then((scene) => {
-                if (!scene) return;
-                const blenderCar = scene.clone();
-                blenderCar.traverse((obj) => {
-                    if (obj.isMesh) {
-                        obj.castShadow = true;
-                        obj.receiveShadow = true;
-                        if (obj.material && obj.material.name === 'Car_ClearcoatPaint') {
-                            obj.material = paintMat;
-                        }
+        // Upgrade cars with sculpted Blender 5.3 GLB models (police_car.glb or sports_car.glb)
+        const carGlb = isPolice ? './assets/police_car.glb?v=65' : './assets/sports_car.glb?v=63';
+        loadBlenderGLB(carGlb).then((scene) => {
+            if (!scene) return;
+            const blenderCar = scene.clone();
+            blenderCar.traverse((obj) => {
+                if (obj.isMesh) {
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                    if (!isPolice && obj.material && obj.material.name === 'Car_ClearcoatPaint') {
+                        obj.material = paintMat;
                     }
-                });
-                car.remove(bodyGroup);
-                car.add(blenderCar);
+                }
             });
-        }
+            car.remove(bodyGroup);
+            car.add(blenderCar);
+        });
 
         // Wheels with metallic alloy rims
         const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 20);
@@ -1077,6 +1109,19 @@ export class LosSantosWorld {
             barrel.position.set(bx, 0.575, bz);
             barrel.castShadow = true;
             this.scene.add(barrel);
+            loadBlenderGLB('./assets/oil_barrel.glb?v=65').then((scene) => {
+                if (!scene) return;
+                const barrelModel = scene.clone();
+                barrelModel.position.set(bx, 0, bz);
+                barrelModel.traverse((obj) => {
+                    if (obj.isMesh) {
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                    }
+                });
+                this.scene.remove(barrel);
+                this.scene.add(barrelModel);
+            });
 
             const flame = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.75, 7), fireCoreMat);
             flame.position.set(bx, 1.32, bz);
