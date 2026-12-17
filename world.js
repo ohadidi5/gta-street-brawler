@@ -36,14 +36,30 @@ export class LosSantosWorld {
         this.rainSystem = null;
         this.defenseWallGroup = null;
         this.wallMaterial = null;
+        this.arenaWallsGroup = new THREE.Group();
+        this.openWorldGroup = new THREE.Group();
+        this.openWorldGroup.visible = false;
+        this.vehicles = [];
+        this.openWorldObstacles = [];
+        this.openWorldBounds = {
+            minX: -92,
+            maxX: 92,
+            minZ: -92,
+            maxZ: 92,
+            y: 0,
+            obstacles: this.openWorldObstacles
+        };
 
         this.buildSkyDome();
         this.buildLighting();
         this.buildStreetAndBuildings();
+        this.buildOpenWorldCity();
         this.buildDefenseWall();
         this.buildVehicles();
         this.buildStreetProps();
         this.buildRain();
+        this.scene.add(this.arenaWallsGroup);
+        this.scene.add(this.openWorldGroup);
     }
 
     buildSkyDome() {
@@ -252,7 +268,7 @@ export class LosSantosWorld {
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, 0.24, cfg.d), curbMat);
             mesh.position.set(cfg.x, 0.12, cfg.z);
             mesh.receiveShadow = true;
-            this.scene.add(mesh);
+            this.arenaWallsGroup.add(mesh);
         });
 
         // Surrounding Los Santos Brick Warehouses, Liquor Store & Skyline
@@ -281,13 +297,13 @@ export class LosSantosWorld {
             mesh.position.set(b.x, b.h / 2, b.z);
             mesh.castShadow = true;
             mesh.receiveShadow = true;
-            this.scene.add(mesh);
+            this.arenaWallsGroup.add(mesh);
         });
 
         // Emissive Neon Signs ("LOS SANTOS LIQUOR", "24/7 BRAWL CLUB", "PAWN & GUNS")
-        this.addNeonSign('LOS SANTOS LIQUOR', 0xff2a6d, 0, 5.2, -21.85, 0);
-        this.addNeonSign('UNDERGROUND FIGHT CLUB', 0x05d5ff, -21.85, 5.8, -2, Math.PI / 2);
-        this.addNeonSign('DAVIS AUTO & PAWN', 0xffb703, 21.85, 5.5, 2, -Math.PI / 2);
+        this.addNeonSign('LOS SANTOS LIQUOR', 0xff2a6d, 0, 5.2, -21.85, 0, this.arenaWallsGroup);
+        this.addNeonSign('UNDERGROUND FIGHT CLUB', 0x05d5ff, -21.85, 5.8, -2, Math.PI / 2, this.arenaWallsGroup);
+        this.addNeonSign('DAVIS AUTO & PAWN', 0xffb703, 21.85, 5.5, 2, -Math.PI / 2, this.arenaWallsGroup);
 
         // Distant Downtown Los Santos Skyscraper silhouettes with emissive night windows
         const winCanvas = document.createElement('canvas');
@@ -591,7 +607,172 @@ export class LosSantosWorld {
         this.updateWallDamageVisual(1.0);
     }
 
-    addNeonSign(text, hexColor, x, y, z, rotY) {
+    setOpenWorldMode(enabled) {
+        this.isOpenWorld = !!enabled;
+        if (this.arenaWallsGroup) this.arenaWallsGroup.visible = !enabled;
+        if (this.defenseWallGroup) this.defenseWallGroup.visible = !enabled;
+        if (this.openWorldGroup) this.openWorldGroup.visible = !!enabled;
+        if (this.scene && this.scene.fog) {
+            this.scene.fog.density = enabled ? 0.0082 : 0.017;
+        }
+    }
+
+    buildOpenWorldCity() {
+        const g = this.openWorldGroup;
+
+        // Expansive 220x220 wet asphalt ground for open-world driving
+        const asphalt = this.textures.asphalt;
+        const openRoadTex = asphalt.map.clone();
+        openRoadTex.needsUpdate = true;
+        openRoadTex.repeat.set(16, 16);
+        const openRoadMat = new THREE.MeshStandardMaterial({
+            map: openRoadTex,
+            normalMap: asphalt.normalMap,
+            normalScale: new THREE.Vector2(0.45, 0.45),
+            roughnessMap: asphalt.roughnessMap,
+            roughness: 0.48,
+            metalness: 0.25,
+            envMapIntensity: 1.85
+        });
+        const cityGround = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), openRoadMat);
+        cityGround.rotation.x = -Math.PI / 2;
+        cityGround.position.y = -0.025;
+        cityGround.receiveShadow = true;
+        g.add(cityGround);
+
+        // Avenue yellow double lines & cross-street lane markings
+        const yellowMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.5, transparent: true, opacity: 0.78 });
+        for (const offset of [-0.22, 0.22]) {
+            const ns = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 184), yellowMat);
+            ns.rotation.x = -Math.PI / 2;
+            ns.position.set(offset, 0.005, 0);
+            g.add(ns);
+
+            const ew = new THREE.Mesh(new THREE.PlaneGeometry(184, 0.14), yellowMat);
+            ew.rotation.x = -Math.PI / 2;
+            ew.position.set(0, 0.005, offset);
+            g.add(ew);
+        }
+        // Outer ring avenues at +/- 46m
+        for (const ringCoord of [-46, 46]) {
+            const rNS = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 184), yellowMat);
+            rNS.rotation.x = -Math.PI / 2;
+            rNS.position.set(ringCoord, 0.005, 0);
+            g.add(rNS);
+
+            const rEW = new THREE.Mesh(new THREE.PlaneGeometry(184, 0.16), yellowMat);
+            rEW.rotation.x = -Math.PI / 2;
+            rEW.position.set(0, 0.005, ringCoord);
+            g.add(rEW);
+        }
+
+        // Lit skyscraper window texture for open-world city blocks
+        const winCanvas = document.createElement('canvas');
+        winCanvas.width = 128;
+        winCanvas.height = 256;
+        const wCtx = winCanvas.getContext('2d');
+        wCtx.fillStyle = '#0f172a';
+        wCtx.fillRect(0, 0, 128, 256);
+        for (let wy = 10; wy < 246; wy += 14) {
+            for (let wx = 10; wx < 118; wx += 16) {
+                if (Math.random() < 0.52) {
+                    wCtx.fillStyle = Math.random() < 0.65 ? '#fde68a' : '#38bdf8';
+                    wCtx.fillRect(wx, wy, 8, 7);
+                }
+            }
+        }
+        const blockTex = new THREE.CanvasTexture(winCanvas);
+        blockTex.wrapS = blockTex.wrapT = THREE.RepeatWrapping;
+        blockTex.colorSpace = THREE.SRGBColorSpace;
+
+        const blockMat = new THREE.MeshStandardMaterial({
+            map: blockTex,
+            emissiveMap: blockTex,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.45,
+            roughness: 0.4,
+            metalness: 0.55
+        });
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+        const palmMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 });
+
+        // 8 City Blocks positioned cleanly between avenues (streets at 0, +/-46, +/-90)
+        const cityBlocks = [
+            { x: -24, z: -24, w: 18, d: 18, h: 18 },
+            { x:  24, z: -24, w: 18, d: 18, h: 24 },
+            { x: -24, z:  24, w: 18, d: 18, h: 16 },
+            { x:  24, z:  24, w: 18, d: 18, h: 22 },
+            { x: -68, z: -24, w: 18, d: 18, h: 28 },
+            { x:  68, z: -24, w: 18, d: 18, h: 20 },
+            { x: -68, z:  24, w: 18, d: 18, h: 26 },
+            { x:  68, z:  24, w: 18, d: 18, h: 30 },
+            { x: -24, z: -68, w: 18, d: 18, h: 25 },
+            { x:  24, z: -68, w: 18, d: 18, h: 21 },
+            { x: -24, z:  68, w: 18, d: 18, h: 19 },
+            { x:  24, z:  68, w: 18, d: 18, h: 27 }
+        ];
+
+        cityBlocks.forEach((b, idx) => {
+            // Sidewalk pad around block
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(b.w + 4, 0.22, b.d + 4), curbMat);
+            pad.position.set(b.x, 0.11, b.z);
+            pad.receiveShadow = true;
+            g.add(pad);
+
+            // Tower building
+            const bldg = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), blockMat);
+            bldg.position.set(b.x, b.h / 2, b.z);
+            bldg.castShadow = true;
+            bldg.receiveShadow = true;
+            g.add(bldg);
+
+            // Register collision box/radius so player & cars cannot drive inside buildings
+            this.openWorldObstacles.push({
+                x: b.x,
+                z: b.z,
+                halfW: b.w * 0.5 + 0.8,
+                halfD: b.d * 0.5 + 0.8,
+                radius: Math.max(b.w, b.d) * 0.52
+            });
+
+            // Los Santos Palm Trees at block corners
+            if (idx % 2 === 0) {
+                const px = b.x + (b.w * 0.5 + 1.2) * (b.x > 0 ? -1 : 1);
+                const pz = b.z + (b.d * 0.5 + 1.2) * (b.z > 0 ? -1 : 1);
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 5.2, 7), trunkMat);
+                trunk.position.set(px, 2.6, pz);
+                const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.4, 7), palmMat);
+                crown.position.set(px, 5.4, pz);
+                g.add(trunk, crown);
+            }
+        });
+
+        // Extra Open World Neon Signs on City Blocks
+        this.addNeonSign('VINEWOOD CLUB', 0xff2a6d, -24, 5.5, -14.8, 0, g);
+        this.addNeonSign('LOS SANTOS GARAGE', 0x05d5ff, 24, 5.5, -14.8, 0, g);
+        this.addNeonSign('24/7 SUPERMARKET', 0x38ef7d, -24, 5.5, 14.8, Math.PI, g);
+        this.addNeonSign('LSPD PRECINCT', 0x3b82f6, 24, 5.5, 14.8, Math.PI, g);
+
+        // Additional Drivable & AI Traffic Cars around the Open World!
+        const extraCars = [
+            { x: -4.2, z: 16, rotY: Math.PI, bodyColor: 0xf59e0b, roofColor: 0xd97706, isPolice: false },
+            { x: 4.5, z: -20, rotY: 0, bodyColor: 0x0284c7, roofColor: 0x0369a1, isPolice: false },
+            { x: -46, z: -12, rotY: 0, bodyColor: 0x10b981, roofColor: 0x047857, isPolice: false, aiLoop: [[-46, -46], [46, -46], [46, 46], [-46, 46]] },
+            { x: 46, z: 18, rotY: Math.PI, bodyColor: 0x11151c, roofColor: 0xf1f5f9, isPolice: true, aiLoop: [[46, 46], [-46, 46], [-46, -46], [46, -46]] },
+            { x: 18, z: -46, rotY: -Math.PI / 2, bodyColor: 0x7c3aed, roofColor: 0x5b21b6, isPolice: false, aiLoop: [[46, -46], [46, 46], [-46, 46], [-46, -46]] },
+            { x: -16, z: 46, rotY: Math.PI / 2, bodyColor: 0xdc2626, roofColor: 0x991b1b, isPolice: false }
+        ];
+        extraCars.forEach(cfg => {
+            const carObj = this.createCar({ ...cfg, parentGroup: g });
+            if (cfg.aiLoop) {
+                carObj.aiLoop = cfg.aiLoop;
+                carObj.aiIdx = 0;
+            }
+        });
+    }
+
+    addNeonSign(text, hexColor, x, y, z, rotY, targetGroup = this.scene) {
         const canvas = document.createElement('canvas');
         canvas.width = 512;
         canvas.height = 128;
@@ -620,11 +801,11 @@ export class LosSantosWorld {
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.8), signMat);
         sign.position.set(x, y, z);
         sign.rotation.y = rotY;
-        this.scene.add(sign);
+        targetGroup.add(sign);
 
         const glow = new THREE.PointLight(hexColor, 14, 14, 1.8);
         glow.position.set(x + Math.sin(rotY) * 1.2, y, z + Math.cos(rotY) * 1.2);
-        this.scene.add(glow);
+        targetGroup.add(glow);
     }
 
     buildVehicles() {
@@ -649,7 +830,7 @@ export class LosSantosWorld {
         });
     }
 
-    createCar({ x, z, rotY, bodyColor, roofColor, isPolice }) {
+    createCar({ x, z, rotY, bodyColor, roofColor, isPolice, parentGroup = this.scene }) {
         const car = new THREE.Group();
         car.position.set(x, 0, z);
         car.rotation.y = rotY;
@@ -736,6 +917,7 @@ export class LosSantosWorld {
             [-1.08, 0.38, -1.45],
             [1.08, 0.38, -1.45]
         ];
+        const wheels = [];
         wheelOffsets.forEach(([wx, wy, wz]) => {
             const w = new THREE.Mesh(wheelGeo, tireMat);
             w.position.set(wx, wy, wz);
@@ -743,6 +925,7 @@ export class LosSantosWorld {
             const rim = new THREE.Mesh(rimGeo, chromeMat);
             rim.position.set(wx, wy, wz);
             car.add(w, rim);
+            wheels.push(w, rim);
         });
 
         // Emissive Headlights & Taillights
@@ -774,16 +957,29 @@ export class LosSantosWorld {
             car.add(barRed, barBlue);
 
             const redLight = new THREE.PointLight(0xff1122, 18, 16, 1.6);
-            redLight.position.set(x - 0.3, 1.9, z);
+            redLight.position.set(-0.3, 1.9, -0.1);
             const blueLight = new THREE.PointLight(0x1166ff, 18, 16, 1.6);
-            blueLight.position.set(x + 0.3, 1.9, z);
-            this.scene.add(redLight, blueLight);
+            blueLight.position.set(0.3, 1.9, -0.1);
+            car.add(redLight, blueLight);
             this.sirenLights.push({ redLight, blueLight, phase: 0 });
         }
 
-        this.scene.add(car);
+        parentGroup.add(car);
         // Add circular collision approximation for fighter navigation
         this.bounds.obstacles.push({ x, z, radius: 2.35, name: isPolice ? 'LSPD Cruiser' : 'Muscle Car' });
+
+        const carObj = {
+            group: car,
+            wheels,
+            isPolice: !!isPolice,
+            speed: 0,
+            steer: 0,
+            isPlayerDriven: false,
+            aiLoop: null,
+            aiIdx: 0
+        };
+        this.vehicles.push(carObj);
+        return carObj;
     }
 
     buildStreetProps() {
@@ -1006,6 +1202,30 @@ export class LosSantosWorld {
         if (this.cannonBarrel && this.cannonRecoil > 0) {
             this.cannonRecoil = Math.max(0, this.cannonRecoil - dt * 1.6);
             this.cannonBarrel.position.z = -this.cannonRecoil;
+        }
+
+        // AI Traffic Cars cruising Open World avenues
+        if (this.isOpenWorld) {
+            for (const v of this.vehicles) {
+                if (v.isPlayerDriven || !v.aiLoop || v.aiLoop.length === 0) continue;
+                const wp = v.aiLoop[v.aiIdx % v.aiLoop.length];
+                const dx = wp[0] - v.group.position.x;
+                const dz = wp[1] - v.group.position.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist < 2.2) {
+                    v.aiIdx = (v.aiIdx + 1) % v.aiLoop.length;
+                    continue;
+                }
+                const targetYaw = Math.atan2(dx, dz);
+                let diff = targetYaw - v.group.rotation.y;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                v.group.rotation.y += diff * Math.min(1, dt * 4.5);
+                const trafficSpd = 9.5;
+                v.group.position.x += Math.sin(v.group.rotation.y) * trafficSpd * dt;
+                v.group.position.z += Math.cos(v.group.rotation.y) * trafficSpd * dt;
+                for (const w of v.wheels) w.rotation.x += trafficSpd * dt * 1.4;
+            }
         }
     }
 }
