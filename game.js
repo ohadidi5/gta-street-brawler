@@ -303,9 +303,7 @@ class GTAStreetBrawlerGame {
         this.applyModeUI();
         if (this.gameMode === 'duel') {
             this.spawnDuelOpponent();
-        } else if (this.gameMode === 'openworld') {
-            this.spawnOpenWorldNPCs();
-        } else {
+        } else if (this.gameMode === 'waves') {
             this.spawnWave(1);
         }
         this.updateHUD();
@@ -2320,9 +2318,7 @@ class GTAStreetBrawlerGame {
         this.updateWeaponHUD();
         if (this.gameMode === 'duel') {
             this.spawnDuelOpponent();
-        } else if (this.gameMode === 'openworld') {
-            this.spawnOpenWorldNPCs();
-        } else {
+        } else if (this.gameMode === 'waves') {
             this.spawnWave(1);
         }
 
@@ -2939,12 +2935,8 @@ class GTAStreetBrawlerGame {
                     c.update(dt, activeArenaBounds);
                 }
 
-                // Check if wave cleared, 1v1 boss defeated, or respawn Open World street NPCs
-                if (this.gameMode === 'openworld') {
-                    if (aliveEnemies < 8 && !this.isGameOver) {
-                        this.spawnOpenWorldNPCs(12);
-                    }
-                } else if (aliveEnemies === 0 && !this.isGameOver) {
+                // Check if wave cleared or 1v1 boss defeated (no enemies in open world)
+                if (this.gameMode !== 'openworld' && aliveEnemies === 0 && !this.isGameOver) {
                     if (this.gameMode === 'duel') {
                         this.triggerDuelVictory();
                     } else {
