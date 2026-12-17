@@ -1164,7 +1164,41 @@ kbd {
 .duel-act-btn.dash  { border-color: #38bdf8; }
 .duel-act-btn.block { border-color: #38ef7d; }
 .duel-act-btn.block.active { background: rgba(56, 239, 125, 0.3); }
-.duel-act-btn.car { border-color: #fbbf24; grid-column: span 2; }
+.duel-act-btn.car { border-color: #fbbf24; }
+.duel-act-btn.gun { border-color: #38bdf8; }
+.duel-act-btn.gun.active { background: rgba(56, 189, 248, 0.35); }
+
+#openworld-crosshair {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 2px solid #ef4444;
+    background: rgba(239, 68, 68, 0.45);
+    box-shadow: 0 0 8px #ef4444;
+    z-index: 55;
+    pointer-events: none;
+}
+
+#heist-status-hud {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10, 14, 20, 0.92);
+    border: 2px solid #38bdf8;
+    color: #e0f2fe;
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 800;
+    z-index: 65;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.85);
+}
 
 /* ─── Open World Car Prompt, Speedometer & Radar ─────────────────────────── */
 #car-prompt {
