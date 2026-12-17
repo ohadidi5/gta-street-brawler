@@ -842,6 +842,9 @@ export class LosSantosWorld {
         this.addNeonSign('24/7 SUPERMARKET', 0x38ef7d, -24, 5.5, 14.8, Math.PI, g);
         this.addNeonSign('LSPD PRECINCT', 0x3b82f6, 24, 5.5, 14.8, Math.PI, g);
 
+        // Vangelico Jewelry Store (Robbable Heist Location at x=-11.5, z=-13.5)
+        this.buildJewelryStore(g);
+
         // Additional Drivable & AI Traffic Cars around the Open World!
         const extraCars = [
             { x: -4.2, z: 16, rotY: Math.PI, bodyColor: 0xf59e0b, roofColor: 0xd97706, isPolice: false },
@@ -858,6 +861,80 @@ export class LosSantosWorld {
                 carObj.aiIdx = 0;
             }
         });
+    }
+
+    buildJewelryStore(parentGroup) {
+        const sx = -11.5;
+        const sz = -13.5;
+        const store = new THREE.Group();
+        store.position.set(sx, 0, sz);
+
+        const marbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.15 });
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.35 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.2, metalness: 0.92 });
+        const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42, roughness: 0.06, metalness: 0.1 });
+        const diamondMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+        // Luxury marble floor
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.12, 6.8), marbleMat);
+        floor.position.y = 0.06;
+        floor.receiveShadow = true;
+        store.add(floor);
+
+        // Back, left, right walls & roof (front +Z is open to walk inside!)
+        const back = new THREE.Mesh(new THREE.BoxGeometry(8.6, 4.2, 0.35), wallMat);
+        back.position.set(0, 2.1, -3.25);
+        const left = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.2, 6.8), wallMat);
+        left.position.set(-4.15, 2.1, 0);
+        const right = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.2, 6.8), wallMat);
+        right.position.set(4.15, 2.1, 0);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.32, 7.0), wallMat);
+        roof.position.set(0, 4.25, 0);
+        store.add(back, left, right, roof);
+
+        // Interior chandelier warm light
+        const shopLight = new THREE.PointLight(0xffe4b5, 22, 14, 1.4);
+        shopLight.position.set(0, 3.6, 0.2);
+        store.add(shopLight);
+
+        // Clerk Checkout Counter
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.05, 0.85), wallMat);
+        counter.position.set(0, 0.55, -0.4);
+        const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.08, 0.92), goldMat);
+        counterTop.position.set(0, 1.1, -0.4);
+        store.add(counter, counterTop);
+
+        // 3 Diamond Display Cases
+        this.jewelryCases = [];
+        for (const cx of [-2.4, 0, 2.4]) {
+            const ped = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 0.9), wallMat);
+            ped.position.set(cx, 0.45, 1.65);
+            const caseGlass = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.52, 0.8), glassMat);
+            caseGlass.position.set(cx, 1.13, 1.65);
+            const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), diamondMat);
+            gem.position.set(cx, 1.08, 1.65);
+            store.add(ped, caseGlass, gem);
+            this.jewelryCases.push({ glass: caseGlass, gem });
+        }
+
+        parentGroup.add(store);
+        this.addNeonSign('💎 VANGELICO JEWELRY', 0x38bdf8, sx, 4.95, sz + 3.55, 0, parentGroup);
+
+        this.jewelryStore = {
+            x: sx,
+            z: sz,
+            clerkPos: new THREE.Vector3(sx, 0, sz - 1.55),
+            robbed: false
+        };
+    }
+
+    setJewelryRobbedVisual(robbed) {
+        if (this.jewelryStore) this.jewelryStore.robbed = !!robbed;
+        if (!this.jewelryCases) return;
+        for (const c of this.jewelryCases) {
+            if (c.glass) c.glass.visible = !robbed;
+            if (c.gem) c.gem.visible = !robbed;
+        }
     }
 
     addNeonSign(text, hexColor, x, y, z, rotY, targetGroup = this.scene) {
