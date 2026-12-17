@@ -62,7 +62,7 @@ const UnityHDRPGradeShader = {
 
 import { ProceduralTextures } from './textures.js';
 import { Fighter } from './fighter.js?v=58';
-import { LosSantosWorld } from './world.js?v=60';
+import { LosSantosWorld } from './world.js?v=61';
 import { SoundEngine } from './audio.js';
 
 class GTAStreetBrawlerGame {
@@ -189,8 +189,9 @@ class GTAStreetBrawlerGame {
         this.hasCannon = localStorage.getItem('gta_brawler_cannon') === 'true';
         this.isCannonEquipped = this.hasCannon && localStorage.getItem('gta_brawler_cannon_equipped') !== 'false';
         this.cannonTimer = 0;
-        this.gameMode = 'waves'; // 'waves' | 'duel'
+        this.gameMode = 'waves'; // 'waves' | 'duel' | 'openworld'
         this.duelBoss = null;
+        this.drivingCar = null;
         this.isBlockHeld = false;
         this.combo = 0;
         this.maxCombo = 0;
@@ -241,42 +242,57 @@ class GTAStreetBrawlerGame {
             this.player.destroy();
         }
         const isDuel = this.gameMode === 'duel';
+        const isOpen = this.gameMode === 'openworld';
         this.player = new Fighter(this.scene, {
             isPlayer: true,
-            name: isDuel ? 'STREET FIGHTER (YOU)' : 'FRANKLIN / WALL SNIPER',
+            name: isOpen ? 'LOS SANTOS FREE-ROAM' : (isDuel ? 'STREET FIGHTER (YOU)' : 'FRANKLIN / WALL SNIPER'),
             x: 0,
-            y: isDuel ? 0 : 3.2,
-            z: isDuel ? 4.5 : 11.0,
+            y: (isDuel || isOpen) ? 0 : 3.2,
+            z: isOpen ? 6.0 : (isDuel ? 4.5 : 11.0),
             rotY: Math.PI,
-            maxHp: isDuel ? 500 : 150,
-            maxStamina: isDuel ? 120 : 100,
-            speed: isDuel ? 6.4 : 6.0,
+            maxHp: isDuel ? 500 : (isOpen ? 300 : 150),
+            maxStamina: (isDuel || isOpen) ? 120 : 100,
+            speed: isOpen ? 6.5 : (isDuel ? 6.4 : 6.0),
             skinColor: 0x8d5524,
             topColor: 0x14171f,
             pantsColor: 0x1e293b,
             accentColor: 0xd97706,
-            initialWeapon: isDuel ? null : 'rifle'
+            initialWeapon: (isDuel || isOpen) ? null : 'rifle'
         }, this.textures.clothNormal);
     }
 
     applyModeUI() {
         const isDuel = this.gameMode === 'duel';
+        const isOpen = this.gameMode === 'openworld';
+        const isMeleeMode = isDuel || isOpen;
         document.getElementById('duel-hud')?.classList.toggle('hidden', !isDuel);
-        document.getElementById('duel-action-buttons')?.classList.toggle('hidden', !isDuel);
-        document.getElementById('action-buttons')?.classList.toggle('hidden', isDuel);
-        document.getElementById('wave-badge')?.classList.toggle('hidden', isDuel);
-        document.getElementById('best-wave-badge')?.classList.toggle('hidden', isDuel);
-        document.getElementById('weapon-hud')?.classList.toggle('hidden', isDuel);
+        document.getElementById('duel-action-buttons')?.classList.toggle('hidden', !isMeleeMode);
+        document.getElementById('btn-openworld-car')?.classList.toggle('hidden', !isOpen);
+        document.getElementById('radar-wrap')?.classList.toggle('hidden', !isOpen);
+        if (!isOpen) {
+            document.getElementById('car-prompt')?.classList.add('hidden');
+            document.getElementById('car-speed-hud')?.classList.add('hidden');
+        }
+        document.getElementById('action-buttons')?.classList.toggle('hidden', isMeleeMode);
+        document.getElementById('wave-badge')?.classList.toggle('hidden', isMeleeMode);
+        document.getElementById('best-wave-badge')?.classList.toggle('hidden', isMeleeMode);
+        document.getElementById('weapon-hud')?.classList.toggle('hidden', isMeleeMode);
         document.getElementById('wanted-stars')?.classList.toggle('hidden', isDuel);
         if (this.world) {
-            this.world.setCannonVisible(!isDuel && this.hasCannon && this.isCannonEquipped);
+            this.world.setOpenWorldMode(isOpen);
+            this.world.setCannonVisible(!isMeleeMode && this.hasCannon && this.isCannonEquipped);
         }
     }
 
     switchGameMode(mode) {
-        this.gameMode = mode === 'duel' ? 'duel' : 'waves';
+        if (this.drivingCar) {
+            this.drivingCar.isPlayerDriven = false;
+            this.drivingCar = null;
+        }
+        this.gameMode = (mode === 'duel' || mode === 'openworld') ? mode : 'waves';
         document.getElementById('mode-waves-btn')?.classList.toggle('active', this.gameMode === 'waves');
         document.getElementById('mode-duel-btn')?.classList.toggle('active', this.gameMode === 'duel');
+        document.getElementById('mode-openworld-btn')?.classList.toggle('active', this.gameMode === 'openworld');
         for (const e of this.enemies) e.destroy();
         for (const c of this.corpses) c.destroy();
         this.enemies = [];
@@ -287,10 +303,30 @@ class GTAStreetBrawlerGame {
         this.applyModeUI();
         if (this.gameMode === 'duel') {
             this.spawnDuelOpponent();
+        } else if (this.gameMode === 'openworld') {
+            this.spawnOpenWorldNPCs();
         } else {
             this.spawnWave(1);
         }
         this.updateHUD();
+    }
+
+    spawnOpenWorldNPCs(targetCount = 12) {
+        const spots = [
+            [-6, -12], [8, -28], [-42, -8], [44, 10],
+            [-12, 42], [14, -44], [-46, 36], [42, -38],
+            [-4, -64], [8, 62], [-64, 6], [62, -6]
+        ];
+        let idx = 0;
+        while (this.enemies.length < targetCount) {
+            const sp = spots[idx % spots.length];
+            const jx = sp[0] + (Math.random() - 0.5) * 6;
+            const jz = sp[1] + (Math.random() - 0.5) * 6;
+            const cfg = this.createBotArchetype(2, idx, jx, jz);
+            const npc = new Fighter(this.scene, cfg, this.textures.clothNormal);
+            this.enemies.push(npc);
+            idx++;
+        }
     }
 
     spawnDuelOpponent() {
@@ -481,8 +517,12 @@ class GTAStreetBrawlerGame {
                 this.triggerPlayerLightCombo();
             } else if (e.code === 'KeyL') {
                 this.triggerPlayerDash();
-            } else if (e.code === 'KeyF') {
-                this.triggerPlayerGrapple();
+            } else if (e.code === 'KeyF' && !e.repeat) {
+                if (this.gameMode === 'openworld') {
+                    this.toggleEnterExitCar();
+                } else {
+                    this.triggerPlayerGrapple();
+                }
             } else if (e.code === 'KeyG') {
                 this.tryPickupNearbyWeapon();
             } else if (e.code === 'KeyR') {
@@ -536,7 +576,8 @@ class GTAStreetBrawlerGame {
                 } catch (_) {}
             }
 
-            if (this.gameMode === 'duel') {
+            if (this.gameMode === 'duel' || this.gameMode === 'openworld') {
+                if (this.drivingCar) return;
                 if ((e.buttons & 3) === 3) {
                     // Left + Right click together = Dash
                     e.preventDefault();
@@ -554,7 +595,7 @@ class GTAStreetBrawlerGame {
             if (e.button === 0) {
                 this.triggerPlayerLightCombo();
             } else if (e.button === 2) {
-                if (this.gameMode === 'duel') {
+                if (this.gameMode === 'duel' || this.gameMode === 'openworld') {
                     this.isBlockHeld = true;
                     if (this.player) this.player.startBlock();
                 } else {
@@ -564,7 +605,7 @@ class GTAStreetBrawlerGame {
         });
 
         window.addEventListener('mouseup', (e) => {
-            if (e.button === 2 && this.gameMode === 'duel') {
+            if (e.button === 2 && (this.gameMode === 'duel' || this.gameMode === 'openworld')) {
                 this.isBlockHeld = false;
                 if (this.player && this.player.state === 'block') {
                     this.player.state = 'idle';
@@ -830,8 +871,17 @@ class GTAStreetBrawlerGame {
         }
         const modeWavesBtn = document.getElementById('mode-waves-btn');
         const modeDuelBtn = document.getElementById('mode-duel-btn');
+        const modeOpenBtn = document.getElementById('mode-openworld-btn');
         if (modeWavesBtn) modeWavesBtn.addEventListener('click', () => this.switchGameMode('waves'));
         if (modeDuelBtn) modeDuelBtn.addEventListener('click', () => this.switchGameMode('duel'));
+        if (modeOpenBtn) modeOpenBtn.addEventListener('click', () => this.switchGameMode('openworld'));
+
+        const openCarBtn = document.getElementById('btn-openworld-car');
+        if (openCarBtn) {
+            const fn = (e) => { e.preventDefault(); e.stopPropagation(); this.sound.init(); this.toggleEnterExitCar(); };
+            openCarBtn.addEventListener('click', fn);
+            openCarBtn.addEventListener('touchstart', fn, { passive: false });
+        }
 
         // 1v1 Action Buttons (Punch, Kick, Dash, Block)
         const duelPunchBtn = document.getElementById('btn-duel-punch');
@@ -1204,9 +1254,9 @@ class GTAStreetBrawlerGame {
     }
 
     triggerPlayerLightCombo() {
-        if (!this.player || this.player.state === 'dead') return;
+        if (!this.player || this.player.state === 'dead' || this.drivingCar) return;
 
-        if (this.gameMode === 'duel') {
+        if (this.gameMode === 'duel' || this.gameMode === 'openworld') {
             this.snapPlayerAimToTarget(3.8);
             const comboTypes = ['jab', 'cross', 'uppercut'];
             const atkType = comboTypes[this.player.comboStep % comboTypes.length];
@@ -1398,6 +1448,128 @@ class GTAStreetBrawlerGame {
         return move;
     }
 
+    getNearestCar(maxDist = 4.5) {
+        if (!this.world || !this.world.vehicles || !this.player) return null;
+        let best = null;
+        let bestD = maxDist;
+        for (const car of this.world.vehicles) {
+            const d = car.group.position.distanceTo(this.player.position);
+            if (d < bestD) {
+                bestD = d;
+                best = car;
+            }
+        }
+        return best;
+    }
+
+    toggleEnterExitCar() {
+        if (this.gameMode !== 'openworld' || !this.player || this.player.state === 'dead') return;
+        if (this.drivingCar) {
+            const car = this.drivingCar;
+            car.isPlayerDriven = false;
+            car.speed = 0;
+            this.drivingCar = null;
+            const exitOffset = new THREE.Vector3(-Math.cos(car.group.rotation.y) * 2.1, 0, Math.sin(car.group.rotation.y) * 2.1);
+            this.player.position.copy(car.group.position).add(exitOffset);
+            this.player.position.y = 0;
+            this.player.velocity.set(0, 0, 0);
+            this.player.root.visible = true;
+            this.sound.playBlock(true);
+            return;
+        }
+        const nearest = this.getNearestCar(4.6);
+        if (nearest) {
+            this.drivingCar = nearest;
+            nearest.isPlayerDriven = true;
+            nearest.aiLoop = null; // Hijacked from traffic!
+            this.player.root.visible = false;
+            this.player.velocity.set(0, 0, 0);
+            this.sound.playBlock(true);
+            this.spawnFloatingMarker(nearest.group.position, '🚗 נכנסת לרכב!', 'counter');
+            if (nearest.isPolice) {
+                this.wantedLevel = Math.min(5, Math.max(this.wantedLevel, 2));
+                this.updateWantedStars();
+            }
+        }
+    }
+
+    updateDriving(dt) {
+        const car = this.drivingCar;
+        if (!car) return;
+
+        let throttle = 0;
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) throttle += 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) throttle -= 1;
+        if (this.touchMoveVector.lengthSq() > 0.04) throttle -= this.touchMoveVector.y;
+
+        let steerInput = 0;
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) steerInput += 1;
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) steerInput -= 1;
+        if (this.touchMoveVector.lengthSq() > 0.04) steerInput -= this.touchMoveVector.x;
+
+        const braking = !!this.keys['Space'];
+        if (braking) {
+            car.speed *= Math.max(0, 1 - dt * 6.5);
+        } else if (throttle > 0) {
+            car.speed = Math.min(28, car.speed + throttle * 20 * dt);
+        } else if (throttle < 0) {
+            car.speed = Math.max(-11, car.speed + throttle * 16 * dt);
+        } else {
+            car.speed *= Math.max(0, 1 - dt * 2.2);
+        }
+
+        if (Math.abs(car.speed) > 0.35) {
+            const steerDir = car.speed >= 0 ? 1 : -1;
+            const turnRate = 2.45 * Math.min(1, Math.abs(car.speed) / 6.0);
+            car.group.rotation.y += steerInput * turnRate * steerDir * dt;
+        }
+
+        const fwdX = Math.sin(car.group.rotation.y);
+        const fwdZ = Math.cos(car.group.rotation.y);
+        let nextX = THREE.MathUtils.clamp(car.group.position.x + fwdX * car.speed * dt, -90, 90);
+        let nextZ = THREE.MathUtils.clamp(car.group.position.z + fwdZ * car.speed * dt, -90, 90);
+
+        // Building obstacle collisions
+        for (const ob of this.world.openWorldObstacles) {
+            const hw = (ob.halfW || 9) + 1.4;
+            const hd = (ob.halfD || 9) + 1.4;
+            if (Math.abs(nextX - ob.x) < hw && Math.abs(nextZ - ob.z) < hd) {
+                const penX = hw - Math.abs(nextX - ob.x);
+                const penZ = hd - Math.abs(nextZ - ob.z);
+                if (penX < penZ) nextX = ob.x + (nextX >= ob.x ? hw : -hw);
+                else nextZ = ob.z + (nextZ >= ob.z ? hd : -hd);
+                car.speed *= -0.35;
+            }
+        }
+
+        car.group.position.set(nextX, 0, nextZ);
+        for (const w of car.wheels) w.rotation.x += car.speed * dt * 1.6;
+        this.player.position.copy(car.group.position);
+
+        // Car vs Enemy/NPC impact!
+        if (Math.abs(car.speed) > 4.5) {
+            for (const bot of this.enemies) {
+                if (!bot || bot.state === 'dead') continue;
+                const d = bot.position.distanceTo(car.group.position);
+                if (d < 2.35) {
+                    const kb = new THREE.Vector3(fwdX, 0, fwdZ).multiplyScalar(Math.min(14, Math.abs(car.speed) * 0.8));
+                    const res = bot.applyDamage(120, kb, { knockdown: true, guardBreak: true });
+                    if (res.hit) {
+                        this.sound.playHit('heavy');
+                        this.camShake = Math.min(0.28, this.camShake + 0.14);
+                        this.spawnBloodSpray(bot.position.clone().add(new THREE.Vector3(0, 1.0, 0)), kb, 14);
+                        this.spawnFloatingMarker(bot.position, `💥 -${res.damageDealt}`, 'crit');
+                        if (res.killed) {
+                            this.onEnemyKilled(bot);
+                            this.wantedLevel = Math.min(5, Math.max(this.wantedLevel, 1) + (Math.random() < 0.35 ? 1 : 0));
+                            this.updateWantedStars();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     updatePlayerControl(dt) {
         const p = this.player;
         if (!p || p.state === 'dead') return;
@@ -1503,6 +1675,39 @@ class GTAStreetBrawlerGame {
                 continue;
             }
 
+            if (this.gameMode === 'openworld') {
+                const toPlayer = new THREE.Vector3().subVectors(this.player.position, bot.position);
+                toPlayer.y = 0;
+                const dist = toPlayer.length();
+                const dir = dist > 0.001 ? toPlayer.clone().divideScalar(dist) : new THREE.Vector3(0, 0, 1);
+
+                if (bot.state === 'idle' || bot.state === 'move') {
+                    bot.targetRotationY = Math.atan2(dir.x, dir.z);
+                }
+                bot.aiDecisionTimer -= dt;
+                if (bot.aiDecisionTimer <= 0) {
+                    bot.aiDecisionTimer = 0.45 + Math.random() * 0.5;
+                }
+                if (bot.state !== 'idle' && bot.state !== 'move') continue;
+
+                if (dist <= 2.15 && !this.drivingCar) {
+                    if (bot.aiDecisionTimer <= 0.16) {
+                        bot.aiDecisionTimer = 0.85 + Math.random() * 0.5;
+                        bot.startAttack(Math.random() < 0.5 ? 'jab' : 'cross');
+                        this.sound.playWhoosh(0.95);
+                    } else {
+                        bot.state = 'idle';
+                    }
+                } else if (dist < 26) {
+                    bot.velocity.x = THREE.MathUtils.lerp(bot.velocity.x, dir.x * bot.speed * 0.85, dt * 8);
+                    bot.velocity.z = THREE.MathUtils.lerp(bot.velocity.z, dir.z * bot.speed * 0.85, dt * 8);
+                    bot.state = 'move';
+                } else {
+                    bot.state = 'idle';
+                }
+                continue;
+            }
+
             const slotX = THREE.MathUtils.clamp(bot.wallSlotX ?? 0, -6.2, 6.2);
             const targetPos = new THREE.Vector3(slotX, 0, wallAttackZ);
             const toWall = new THREE.Vector3().subVectors(targetPos, bot.position);
@@ -1590,12 +1795,13 @@ class GTAStreetBrawlerGame {
             const atk = attacker.currentAttack;
             const attFwd = new THREE.Vector3(Math.sin(attacker.rotationY), 0, Math.cos(attacker.rotationY));
 
+            const isMeleeMode = this.gameMode === 'duel' || this.gameMode === 'openworld';
             const potentialTargets = attacker.isPlayer
                 ? this.enemies
-                : (this.gameMode === 'duel' ? [this.player] : []);
+                : (isMeleeMode && !this.drivingCar ? [this.player] : []);
 
             // Enemy bots at the defense wall strike the wall itself instead of the player (waves mode only)
-            if (!attacker.isPlayer && this.gameMode !== 'duel') {
+            if (!attacker.isPlayer && !isMeleeMode) {
                 if (attacker.position.z >= 8.2 && Math.abs(attacker.position.x) <= 7.0) {
                     const wallDmg = atk.damage * attacker.damageMult * 0.65;
                     const hitPos = attacker.getAttackWorldOrigin();
@@ -2104,11 +2310,18 @@ class GTAStreetBrawlerGame {
         this.duelBoss = null;
         this.lockedTarget = null;
 
+        if (this.drivingCar) {
+            this.drivingCar.isPlayerDriven = false;
+            this.drivingCar.speed = 0;
+            this.drivingCar = null;
+        }
         this.setupPlayer();
         this.applyModeUI();
         this.updateWeaponHUD();
         if (this.gameMode === 'duel') {
             this.spawnDuelOpponent();
+        } else if (this.gameMode === 'openworld') {
+            this.spawnOpenWorldNPCs();
         } else {
             this.spawnWave(1);
         }
@@ -2307,17 +2520,41 @@ class GTAStreetBrawlerGame {
         }
 
         const mode = this.camModes[this.camModeIndex];
+        const camTargetPos = this.drivingCar ? this.drivingCar.group.position : this.player.position;
+        if (this.drivingCar) {
+            const carYaw = this.drivingCar.group.rotation.y;
+            const behindX = -Math.sin(carYaw) * 7.6;
+            const behindZ = -Math.cos(carYaw) * 7.6;
+            const desiredCarCam = new THREE.Vector3(
+                camTargetPos.x + behindX,
+                3.1,
+                camTargetPos.z + behindZ
+            );
+            this.currentCamPos.lerp(desiredCarCam, Math.min(1, dt * 8));
+            const lookAhead = new THREE.Vector3(
+                camTargetPos.x + Math.sin(carYaw) * 4.5,
+                1.2,
+                camTargetPos.z + Math.cos(carYaw) * 4.5
+            );
+            this.currentCamLook.lerp(lookAhead, Math.min(1, dt * 10));
+            this.camera.position.copy(this.currentCamPos);
+            this.camera.lookAt(this.currentCamLook);
+            return;
+        }
+
         const back = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
         const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
 
-        const desiredPos = this.player.position.clone()
+        const desiredPos = camTargetPos.clone()
             .addScaledVector(back, mode.dist * Math.cos(this.camPitch))
             .addScaledVector(right, mode.shoulder);
-        desiredPos.y = this.player.position.y + mode.height + Math.sin(this.camPitch) * mode.dist;
+        desiredPos.y = camTargetPos.y + mode.height + Math.sin(this.camPitch) * mode.dist;
 
-        // Clamp camera inside street walls
-        desiredPos.x = THREE.MathUtils.clamp(desiredPos.x, -19.2, 19.2);
-        desiredPos.z = THREE.MathUtils.clamp(desiredPos.z, -19.2, 19.2);
+        // Clamp camera inside street walls (only in small arena modes)
+        if (this.gameMode !== 'openworld') {
+            desiredPos.x = THREE.MathUtils.clamp(desiredPos.x, -19.2, 19.2);
+            desiredPos.z = THREE.MathUtils.clamp(desiredPos.z, -19.2, 19.2);
+        }
         desiredPos.y = Math.max(0.65, desiredPos.y);
 
         this.currentCamPos.lerp(desiredPos, Math.min(1, dt * 16));
@@ -2383,14 +2620,29 @@ class GTAStreetBrawlerGame {
     updateHUD() {
         if (!this.player) return;
 
-        // Wall Integrity (Health) or Player HP in 1v1 Duel Mode
-        const hpPct = this.gameMode === 'duel'
+        // Wall Integrity (Health) or Player HP in 1v1 Duel / Open World Mode
+        const hpPct = (this.gameMode === 'duel' || this.gameMode === 'openworld')
             ? Math.max(0, (this.player.hp / this.player.maxHp) * 100)
             : Math.max(0, (this.wallHp / this.wallMaxHp) * 100);
         const hpFill = document.getElementById('hp-fill');
         hpFill.style.width = `${hpPct}%`;
         if (hpPct < 30) hpFill.classList.add('low-hp');
         else hpFill.classList.remove('low-hp');
+
+        if (this.gameMode === 'openworld') {
+            const promptEl = document.getElementById('car-prompt');
+            const speedEl = document.getElementById('car-speed-hud');
+            const speedValEl = document.getElementById('car-speed-val');
+            if (this.drivingCar) {
+                promptEl?.classList.add('hidden');
+                speedEl?.classList.remove('hidden');
+                if (speedValEl) speedValEl.textContent = Math.round(Math.abs(this.drivingCar.speed) * 3.6);
+            } else {
+                speedEl?.classList.add('hidden');
+                const nearCar = this.getNearestCar(4.6);
+                promptEl?.classList.toggle('hidden', !nearCar || !this.isRunning);
+            }
+        }
 
         if (this.gameMode === 'duel') {
             const pFill = document.getElementById('duel-player-hp-fill');
@@ -2650,7 +2902,11 @@ class GTAStreetBrawlerGame {
 
         if (this.isRunning) {
             if (!this.isGameOver && !this.isShopOpen) {
-                this.updatePlayerControl(dt);
+                if (this.drivingCar) {
+                    this.updateDriving(dt);
+                } else {
+                    this.updatePlayerControl(dt);
+                }
                 this.updateEnemiesAI(dt);
                 if (this.gameMode === 'waves') this.updateCannon(dt);
                 this.resolveCombatHits();
@@ -2662,14 +2918,15 @@ class GTAStreetBrawlerGame {
             }
 
             if (!this.isShopOpen) {
-                // Update player on defense wall (or street arena in 1v1 duel / game over)
-                const playerBounds = (this.isGameOver || this.gameMode === 'duel') ? this.world.bounds : this.world.wallBounds;
+                const activeArenaBounds = this.gameMode === 'openworld' ? this.world.openWorldBounds : this.world.bounds;
+                // Update player on defense wall (or street arena in 1v1 duel / openworld / game over)
+                const playerBounds = (this.isGameOver || this.gameMode === 'duel' || this.gameMode === 'openworld') ? activeArenaBounds : this.world.wallBounds;
                 this.player.update(dt, playerBounds, realDt);
 
                 let aliveEnemies = 0;
                 for (let i = this.enemies.length - 1; i >= 0; i--) {
                     const e = this.enemies[i];
-                    e.update(dt, this.world.bounds, realDt);
+                    e.update(dt, activeArenaBounds, realDt);
                     if (e.state !== 'dead') {
                         aliveEnemies++;
                     } else {
@@ -2679,11 +2936,15 @@ class GTAStreetBrawlerGame {
                 }
 
                 for (const c of this.corpses) {
-                    c.update(dt, this.world.bounds);
+                    c.update(dt, activeArenaBounds);
                 }
 
-                // Check if wave cleared or 1v1 boss defeated
-                if (aliveEnemies === 0 && !this.isGameOver) {
+                // Check if wave cleared, 1v1 boss defeated, or respawn Open World street NPCs
+                if (this.gameMode === 'openworld') {
+                    if (aliveEnemies < 8 && !this.isGameOver) {
+                        this.spawnOpenWorldNPCs(12);
+                    }
+                } else if (aliveEnemies === 0 && !this.isGameOver) {
                     if (this.gameMode === 'duel') {
                         this.triggerDuelVictory();
                     } else {
@@ -2701,9 +2962,11 @@ class GTAStreetBrawlerGame {
         } else {
             // Orbit cinematic preview camera around street fighter while on start screen
             this.camYaw += rawDt * 0.25;
-            const previewBounds = this.gameMode === 'duel' ? this.world.bounds : this.world.wallBounds;
+            const previewBounds = (this.gameMode === 'duel' || this.gameMode === 'openworld')
+                ? (this.gameMode === 'openworld' ? this.world.openWorldBounds : this.world.bounds)
+                : this.world.wallBounds;
             this.player.update(dt, previewBounds);
-            for (const e of this.enemies) e.update(dt * 0.2, this.world.bounds);
+            for (const e of this.enemies) e.update(dt * 0.2, previewBounds);
         }
 
         this.updateParticles(dt);
