@@ -358,6 +358,117 @@ def build_sports_car_glb():
     print(f"Exported {out_path}")
 
 
+def build_city_building_glb():
+    """Sculpts a normalized 1x1x1 (X:-0.5..0.5, Y:-0.5..0.5, Z:0..1) realistic city tower in Blender 5.3."""
+    clear_scene()
+
+    concrete = make_pbr("Bldg_Concrete", (0.20, 0.22, 0.26), metallic=0.12, roughness=0.72)
+    dark_trim = make_pbr("Bldg_DarkSteel", (0.07, 0.08, 0.11), metallic=0.75, roughness=0.35, coat=0.3)
+    glass = make_pbr("Bldg_FacadeGlass", (0.04, 0.09, 0.15), metallic=0.88, roughness=0.08, coat=1.0)
+    win_warm = make_pbr("Bldg_LitWarm", (0.98, 0.84, 0.52), emission=(0.98, 0.84, 0.52), emission_strength=3.5)
+    win_cool = make_pbr("Bldg_LitCool", (0.48, 0.82, 0.98), emission=(0.48, 0.82, 0.98), emission_strength=3.2)
+    beacon_red = make_pbr("Bldg_Beacon", (1.0, 0.12, 0.12), emission=(1.0, 0.12, 0.12), emission_strength=10.0)
+
+    # 1. Core recessed reflective glass tower body
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.50))
+    core = bpy.context.active_object
+    core.name = "Bldg_GlassCore"
+    core.scale = (0.92, 0.92, 0.96)
+    bpy.ops.object.transform_apply(scale=True)
+    core.data.materials.append(glass)
+
+    # 2. Ground-floor concrete plinth & entrance canopy
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.06))
+    plinth = bpy.context.active_object
+    plinth.name = "Bldg_BasePlinth"
+    plinth.scale = (1.0, 1.0, 0.12)
+    bpy.ops.object.transform_apply(scale=True)
+    add_bevel(plinth, 0.01, 2)
+    plinth.data.materials.append(concrete)
+
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0.54, 0.13))
+    canopy = bpy.context.active_object
+    canopy.name = "Bldg_Canopy"
+    canopy.scale = (0.42, 0.10, 0.018)
+    bpy.ops.object.transform_apply(scale=True)
+    canopy.data.materials.append(dark_trim)
+
+    # 3. Vertical architectural corner & mid pilasters
+    for cx in (-0.47, 0.0, 0.47):
+        for cy in (-0.47, 0.47):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(cx, cy, 0.49))
+            col = bpy.context.active_object
+            col.name = f"Bldg_Pilaster_{cx:.2f}_{cy:.2f}"
+            col.scale = (0.06, 0.06, 0.98)
+            bpy.ops.object.transform_apply(scale=True)
+            col.data.materials.append(concrete)
+    for cy in (0.0,):
+        for cx in (-0.47, 0.47):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(cx, cy, 0.49))
+            col = bpy.context.active_object
+            col.name = f"Bldg_SidePilaster_{cx:.2f}"
+            col.scale = (0.06, 0.06, 0.98)
+            bpy.ops.object.transform_apply(scale=True)
+            col.data.materials.append(concrete)
+
+    # 4. Horizontal floor cornices & rooftop parapet
+    for fz in (0.13, 0.34, 0.56, 0.78, 0.98):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, fz))
+        ledge = bpy.context.active_object
+        ledge.name = f"Bldg_Ledge_{fz:.2f}"
+        ledge.scale = (0.98, 0.98, 0.024)
+        bpy.ops.object.transform_apply(scale=True)
+        ledge.data.materials.append(dark_trim)
+
+    # 5. Lit office window strips on all 4 facades
+    floors = [0.22, 0.44, 0.66, 0.87]
+    for fi, fz in enumerate(floors):
+        for sx in (-0.24, 0.24):
+            mat_w = win_warm if (fi + int(sx > 0)) % 3 != 0 else win_cool
+            # Front & back
+            for sy in (0.465, -0.465):
+                bpy.ops.mesh.primitive_cube_add(size=1, location=(sx, sy, fz))
+                w = bpy.context.active_object
+                w.scale = (0.30, 0.015, 0.09)
+                bpy.ops.object.transform_apply(scale=True)
+                w.data.materials.append(mat_w)
+            # Left & right
+            for sxx in (0.465, -0.465):
+                bpy.ops.mesh.primitive_cube_add(size=1, location=(sxx, sx, fz))
+                w = bpy.context.active_object
+                w.scale = (0.015, 0.30, 0.09)
+                bpy.ops.object.transform_apply(scale=True)
+                w.data.materials.append(mat_w)
+
+    # 6. Rooftop HVAC unit, penthouse & red aviation beacon
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(-0.12, 0.08, 1.035))
+    pent = bpy.context.active_object
+    pent.name = "Bldg_RooftopPenthouse"
+    pent.scale = (0.34, 0.28, 0.07)
+    bpy.ops.object.transform_apply(scale=True)
+    pent.data.materials.append(concrete)
+
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0.20, -0.16, 1.02))
+    hvac = bpy.context.active_object
+    hvac.name = "Bldg_HVAC"
+    hvac.scale = (0.18, 0.22, 0.04)
+    bpy.ops.object.transform_apply(scale=True)
+    hvac.data.materials.append(dark_trim)
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.015, depth=0.08, location=(-0.12, 0.08, 1.11))
+    mast = bpy.context.active_object
+    mast.data.materials.append(dark_trim)
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.024, location=(-0.12, 0.08, 1.15))
+    bcn = bpy.context.active_object
+    bcn.data.materials.append(beacon_red)
+
+    out_path = os.path.join(OUT_DIR, "city_building.glb")
+    export_blender_scene_to_glb(out_path)
+    print(f"Exported {out_path}")
+
+
 if __name__ == "__main__":
     build_cannon_glb()
     build_sports_car_glb()
+    build_city_building_glb()
