@@ -1009,9 +1009,15 @@ kbd {
 /* ─── Start Screen Game Mode Selector ────────────────────────────────────── */
 .mode-selector {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
     margin-bottom: 18px;
+}
+
+@media (max-width: 720px) {
+    .mode-selector {
+        grid-template-columns: 1fr;
+    }
 }
 
 .mode-btn {
@@ -1158,6 +1164,55 @@ kbd {
 .duel-act-btn.dash  { border-color: #38bdf8; }
 .duel-act-btn.block { border-color: #38ef7d; }
 .duel-act-btn.block.active { background: rgba(56, 239, 125, 0.3); }
+.duel-act-btn.car { border-color: #fbbf24; grid-column: span 2; }
+
+/* ─── Open World Car Prompt, Speedometer & Radar ─────────────────────────── */
+#car-prompt {
+    position: fixed;
+    bottom: 150px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10, 14, 20, 0.9);
+    border: 1px solid #fbbf24;
+    color: #fef3c7;
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 800;
+    z-index: 65;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.8);
+}
+
+#car-speed-hud {
+    position: fixed;
+    bottom: 155px;
+    right: 26px;
+    background: rgba(10, 14, 20, 0.88);
+    border: 2px solid #f59e0b;
+    color: #fbbf24;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 18px;
+    font-weight: 900;
+    z-index: 60;
+    pointer-events: none;
+}
+
+#radar-wrap {
+    position: fixed;
+    bottom: 92px;
+    left: 20px;
+    width: 140px;
+    height: 140px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.28);
+    background: rgba(8, 12, 18, 0.85);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.85);
+    z-index: 50;
+    pointer-events: none;
+}
 
 .shop-note {
     font-size: 12px;
